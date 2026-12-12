@@ -1,5 +1,7 @@
 # RudyAmbient · Personal Lighting Studio
 
+[Скачать установщик RudyAmbient 1.0.0 для Windows x64](https://github.com/ZakharRudy/rgbrudy/releases/download/v1.0.0/RudyAmbient-Setup-1.0.0.exe) · [Контрольная сумма SHA-256](https://github.com/ZakharRudy/rgbrudy/releases/download/v1.0.0/SHA256SUMS.txt)
+
 Локальное приложение RudyStudio для ленты MR Star. Предварительная сборка для Windows 10/11 x64. Установка и работа на физическом контроллере пока не проверены.
 
 ## Первый запуск на Lenovo IdeaPad
