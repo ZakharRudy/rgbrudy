@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   mr,
-  decode,
+  retime,
   rgb,
   hsv,
   mix,
@@ -14,9 +14,9 @@ import {
   Queue,
   transition,
 } from "../src/engine";
-import { presets, restore, defaults, gradient } from "../src/scenes";
+import { presets, restore, defaults } from "../src/scenes";
 import { save, load } from "../desktop/storage.cjs";
-import effects from "../src/effects.json";
+
 test("MR Star color fixtures", () => {
   for (const [h, code] of [
     "0000",
@@ -41,26 +41,13 @@ test("brightness", () => {
   ] as const)
     assert.equal(mr.level(v), "BC0502" + hex + "55");
 });
-test("effects and speed", () => {
-  assert.equal(effects.length, 117);
-  assert.equal(mr.effect(57), "BC0602003955");
-  assert.equal(mr.effect(10), "BC0602000A55");
-  assert.equal(mr.speed(0), "BC08010055");
-  assert.equal(mr.speed(100), "BC08016455");
-});
-test("terminal validates framing", () => {
-  assert.equal(decode("bc 06 02 00 0f 55").payload, "000F");
-  for (const x of ["BC06020055", "BC0Z0055", "00060055", "BC06000"])
-    assert.throws(() => decode(x));
-});
 test("out of range values", () => {
   for (const fn of [
     () => mr.color(-1, 0),
     () => mr.color(360, 1000),
     () => mr.color(0, 1001),
     () => mr.level(NaN),
-    () => mr.effect(65536),
-    () => mr.speed(101),
+
     () => mr.level(0.1),
   ])
     assert.throws(fn);
@@ -153,19 +140,11 @@ test("JSON atomic replacement and corruption recovery", () => {
     rmSync(dir, { recursive: true });
   }
 });
-test("gradient sorts positions without changing the scene", () => {
-  const g = gradient({
-    ...presets[0],
-    positions: [100, 80, 40, 0],
-    segments: true,
-  });
-  assert.match(g, /#E9A34B 0% 40%/);
-});
 test("invalid saved ranges and profiles reset", () => {
   assert.equal(restore({ ...defaults, level: 200 }), defaults);
   assert.equal(restore({ ...defaults, profiles: {} }), defaults);
 });
-import { fit, targets, extract, describe, readSnoop } from "../src/studio";
+import { fit, targets, extract } from "../src/studio";
 test("wizard fits 20 anchors and interpolates a previously unseen hue", () => {
   const points = targets.map((c, i) => ({
     h: hsv(c).h,
@@ -200,19 +179,4 @@ test("extract distinct colors, ignore transparency", () => {
     ),
     ["#ff0101", "#0000ff"],
   );
-});
-test("ATT capture identifies BC frames and skips incoming traffic", () => {
-  const bytes = Buffer.from(
-    "6274736e6f6f700000000001000003EA" +
-      "000000120000001200000000000000000000000000000000" +
-      "0201200D0009000400522100BC0602000A55",
-    "hex",
-  );
-  const read = () => readSnoop(Uint8Array.from(bytes).buffer);
-  assert.match(read(), /BC0602000A55 · Номер эффекта 10/);
-  bytes[27] = 1;
-  assert.doesNotMatch(read(), /Номер эффекта/);
-  bytes[23] = 255;
-  assert.throws(read);
-  assert.match(describe("BC040600500352000055"), /H 80°/);
 });

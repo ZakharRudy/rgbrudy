@@ -27,46 +27,37 @@ async function run() {
       await page.evaluate(() => [typeof window.studio, typeof window.require]),
       ["object", "undefined"],
     );
-    await click("text=Vibes");
+    await click("text=Настроения");
     assert.equal(await page.locator("article").count(), 10);
     await click("button:text-is('Все')");
     await click("article:nth-child(2) .card");
     await click(".info .heart");
     await page.reload();
     await page.waitForSelector("article");
-    assert.equal(await page.locator("h1").innerText(), "Moss Forest");
-    await click(".status");
+    assert.equal(await page.locator("h1").innerText(), "Мшистый лес");
+    await click(".status:has(.lucide-bluetooth)");
     await page.locator("input[type=checkbox]").last().click();
     await click("text=Имитировать обрыв");
     await page.waitForSelector("text=Переподключение");
     await page.waitForFunction(() =>
-      document.querySelector(".status").textContent.includes("Виртуальная"),
-    );
-    await close();
-    await click("text=Single Color");
-    await page.fill("input.hex", "#ff0000");
-    await click(".status");
-    await click("text=Protocol Lab");
-    await page.waitForFunction(() =>
       document
-        .querySelector(".body")
-        .innerText.includes("BC0406000003E8000055"),
+        .querySelector(".status:has(.lucide-bluetooth)")
+        .textContent.includes("Виртуальная"),
     );
     await close();
-    await click("text=Gradient");
-    await click("text=Gradient Studio");
-    await click("text=Добавить точку");
+    await click("text=Один цвет");
+    await page.fill("input.hex", "#ff0000");
+    await click("[title='Редактировать палитру']");
+    await click("text=Добавить цвет");
     assert.equal(await page.locator(".body .hex").count(), 5);
     await click("text=Сохранить");
-    await click("text=Transitions");
+    await click("text=Переходы");
+    await click("text=Быстро");
+    await page.getByLabel("Смена цвета").press("ArrowLeft");
+    assert.equal(await page.getByLabel("Смена цвета").inputValue(), "0.5");
     await click(".pause");
     await click("[title=Продолжить]");
-    await click("text=Spatial Effects");
-    await click("text=Запустить №10");
-    await click("text=Protocol Lab");
-    await page.waitForFunction(() =>
-      document.querySelector(".body").innerText.includes("BC0602000A55"),
-    );
+    await click(".status:has(.lucide-bluetooth)");
     await click("text=Калибровка");
     await click("text=Тест 1/10");
     await click("text=Откалибровать ленту");
@@ -78,13 +69,69 @@ async function run() {
       "Лента 1",
     );
     await close();
-    await click(".status");
+    await click(".status:has(.lucide-bluetooth)");
     await page.locator("input[type=checkbox]").last().click();
     await close();
     await page.waitForFunction(
-      () => !document.querySelector(".status").textContent.includes("Демо"),
+      () =>
+        !document
+          .querySelector(".status:has(.lucide-bluetooth)")
+          .textContent.includes("Демо"),
     );
     assert.equal(await page.locator(".palette button").count(), 5);
+    await click("[title='Лампа Яндекса']");
+    await page.waitForSelector("text=Подключение «Дома с Алисой»");
+    await close();
+    // Use isolated IPC fixtures, without OAuth or a physical controller.
+    await app.evaluate(({ ipcMain }) => {
+      ipcMain.removeHandler("lamp");
+      ipcMain.removeHandler("ble");
+      globalThis.frames = [];
+      ipcMain.handle("lamp", (_, q) => {
+        if (q.op === "status") return { linked: true };
+        if (q.op === "list")
+          return {
+            linked: true,
+            devices: [
+              {
+                id: "desk",
+                model: "rgb",
+                name: "Стол",
+                brightness: true,
+                power: true,
+              },
+            ],
+          };
+        if (q.op === "sync") globalThis.frames.push(q.value);
+        return { sent: true };
+      });
+      ipcMain.handle("ble", (_, q) =>
+        q.op === "scan"
+          ? [{ id: "00:11:22:33:44:55", name: "GATT-DEMO", services: [] }]
+          : q.op === "connect"
+            ? []
+            : true,
+      );
+    });
+    await click(".status:has(.lucide-bluetooth)");
+    await click("text=Найти ленту");
+    await click("button:has-text('00:11:22:33:44:55')");
+    await close();
+    await click("article:first-child .card");
+    await click(".palette button");
+    await click("[title='Лампа Яндекса']");
+    await click(".body button:text-is('Вместе')");
+    await page.waitForTimeout(100);
+    const frame = () => app.evaluate(() => globalThis.frames.at(-1));
+    assert.equal((await frame()).on, true);
+    const first = (await frame()).color;
+    await click(".body button:text-is('Дополняют')");
+    await page.waitForTimeout(1700);
+    assert.notEqual((await frame()).color, first);
+    await close();
+    await click("[title='Питание']");
+    await page.waitForTimeout(1700);
+    assert.equal((await frame()).on, false);
     assert.deepEqual(errors, []);
     console.log("Electron smoke passed");
   } finally {

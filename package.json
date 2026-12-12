@@ -1,7 +1,7 @@
 {
   "name": "rudyambient",
   "productName": "RudyAmbient",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "main": "desktop/main.cjs",
   "scripts": {

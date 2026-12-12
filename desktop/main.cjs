@@ -6,11 +6,11 @@ const {
   Menu,
   ipcMain,
   powerMonitor,
-  dialog,
 } = require("electron");
 const path = require("node:path"),
   { spawn } = require("node:child_process"),
   storage = require("./storage.cjs");
+app.commandLine.appendSwitch("lang", "ru");
 const file = path.join(app.getPath("userData"), "settings.json");
 let win,
   tray,
@@ -99,22 +99,8 @@ ipcMain.handle("ble", async (_, req) => {
       (/^BC0406........000055$/.test(req.hex) &&
         value <= 359 &&
         parseInt(req.hex.slice(10, 14), 16) <= 1000) ||
-      (/^BC0502....55$/.test(req.hex) && value <= 1000) ||
-      (/^BC0602....55$/.test(req.hex) && value >= 1 && value <= 117) ||
-      (/^BC0801..55$/.test(req.hex) &&
-        parseInt(req.hex.slice(6, 8), 16) <= 100);
-    if (req.manual || !safe) {
-      const { response } = await dialog.showMessageBox(win, {
-        type: "warning",
-        message: "Отправить " + req.hex + "?",
-        detail:
-          "Команда может изменить конфигурацию, прошивку или сбросить устройство. Проверьте назначение.",
-        buttons: ["Отмена", "Отправить"],
-        cancelId: 0,
-        defaultId: 0,
-      });
-      if (response !== 1) return false;
-    }
+      (/^BC0502....55$/.test(req.hex) && value <= 1000);
+    if (!safe) throw Error("Допустимы только цвет и яркость");
   }
   return request(req);
 });
@@ -209,3 +195,4 @@ else {
     }
   });
 }
+require("./yandex.cjs").register(require("electron"));

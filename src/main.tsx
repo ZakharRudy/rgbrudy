@@ -1,3 +1,5 @@
+import { Lamp } from "./Lamp";
+import { Lightbulb } from "lucide-react";
 import React, { useState, useSyncExternalStore, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -11,42 +13,24 @@ import {
   Plus,
   Sun,
   Timer,
-  Blend,
   Palette,
   Waves,
-  Sparkles,
   X,
   Pencil,
   Check,
   SlidersHorizontal,
   Radio,
-  FlaskConical,
   Monitor,
 } from "lucide-react";
 import { studio as m, compatible } from "./controller";
-import {
-  targets,
-  fit,
-  extract,
-  positionsFor,
-  describe,
-  readSnoop,
-} from "./studio";
-import {
-  rgb,
-  hsv,
-  calibrate,
-  decode,
-  neutral,
-  timings,
-  type Profile,
-} from "./engine";
-import { gradient, presets, modes, type Scene } from "./scenes";
-import effects from "./effects.json";
+import { targets, fit, extract } from "./studio";
+import { rgb, hsv, calibrate, neutral, timings, type Profile } from "./engine";
+import { presets, type Scene } from "./scenes";
+
 import { Art } from "./Art";
 import "./style.css";
 
-const speeds = ["Медленно", "Спокойно", "Динамично"];
+const speeds = ["Медленно", "Спокойно", "Динамично", "Быстро"];
 function Slider({
   label,
   value,
@@ -69,7 +53,7 @@ function Slider({
       <span>
         {label}
         <b>
-          {value}
+          {value.toLocaleString("ru-RU")}
           {unit}
         </b>
       </span>
@@ -151,9 +135,8 @@ const tabs = [
   "Освещение",
   "Калибровка",
   "Приложение",
-  "Protocol Lab",
-  "Spatial Effects",
   "Палитра",
+  "Лампа Яндекса",
 ];
 function App() {
   useSyncExternalStore(m.subscribe, m.snapshot);
@@ -164,6 +147,7 @@ function App() {
   const { s, scene } = m,
     index = s.scenes.indexOf(scene);
   const color = rgb(m.target);
+  const [fade, hold] = s.durations ?? timings[s.speed];
   const editor = (fresh = false) => {
     edit(
       fresh
@@ -176,7 +160,7 @@ function App() {
           }
         : scene,
     );
-    open(6);
+    open(4);
   };
   useEffect(() => {
     const esc = (e: KeyboardEvent) => {
@@ -199,9 +183,23 @@ function App() {
           <strong>
             Rudy<span>Ambient</span>
           </strong>
-          <small>Personal Lighting Studio</small>
+          <small>Студия освещения</small>
         </div>
         <div className="space" />
+        <button
+          className="status"
+          title="Лампа Яндекса"
+          onClick={() => open(5)}
+        >
+          <Lightbulb />
+          {m.demo || !s.pair
+            ? "Лампа"
+            : m.wall.error
+              ? "Ошибка лампы"
+              : s.pair.mode === "same"
+                ? "Вместе"
+                : "Дополняют"}
+        </button>
         <button className="status" onClick={() => open(0)}>
           <Bluetooth />
           {m.demo ? "Демо · " : ""}
@@ -243,27 +241,17 @@ function App() {
               <span className="bars">ıΙıΙı</span>
               {!m.power
                 ? "Свет выключен"
-                : m.manual
-                  ? "Ручное управление"
-                  : s.mode === 0
-                    ? "Предпросмотр градиента"
-                    : s.mode === 3
-                      ? "Встроенные эффекты"
-                      : m.paused
-                        ? "На паузе"
-                        : m.connected
-                          ? "Сейчас играет"
-                          : "Предпросмотр"}
+                : m.paused
+                  ? "На паузе"
+                  : m.connected
+                    ? "Сейчас играет"
+                    : "Предпросмотр"}
             </div>
             <div className="row">
-              <h1>{s.mode === 3 ? "Effect " + s.effect : scene.name}</h1>
+              <h1>{scene.name}</h1>
               <HeartButton scene={scene} />
             </div>
-            <p>
-              {s.mode === 3
-                ? effects[s.effect - 1] || "Проверка эффекта"
-                : scene.desc}
-            </p>
+            <p>{scene.desc}</p>
             <div className="row palette">
               {scene.colors.map((c, i) => (
                 <button
@@ -278,94 +266,101 @@ function App() {
               </button>
             </div>
           </div>
-          {s.mode !== 3 && s.mode !== 0 && (
-            <div className="current">
-              <i />
-              {color.toUpperCase()}
-            </div>
-          )}
+          <div className="current">
+            <i />
+            {color.toUpperCase()}
+          </div>
         </div>
         <div className="controls">
           <div className="modes">
-            {[Blend, Palette, Waves, Sparkles].map((Icon, i) => (
+            {[Palette, Waves].map((Icon, i) => (
               <button
                 key={i}
-                className={s.mode === i ? "active" : ""}
+                className={s.mode === i + 1 ? "active" : ""}
                 onClick={() => {
-                  if (i === 3) open(5);
-                  else if (i !== s.mode || m.manual)
-                    m.change({ mode: i, color });
+                  if (s.mode !== i + 1) m.change({ mode: i + 1, color });
                 }}
               >
                 <Icon />
-                {modes[i]}
+                {i ? "Переходы" : "Один цвет"}
               </button>
             ))}
           </div>
-          {s.mode === 0 ? (
-            <>
-              <div className="strip" style={{ background: gradient(scene) }} />
-              <div className="row">
-                Только предпросмотр · управление сегментами не подтверждено
-                <span className="space" />
-                <button onClick={() => editor()}>Gradient Studio</button>
-              </div>
-            </>
-          ) : (
-            <div className="controlsRow row">
-              <Sun />
-              <Slider
-                label="Яркость"
-                value={s.level}
-                set={(level) => m.change({ level })}
-              />
-              <div className="divider" />
-              {s.mode === 2 ? (
-                <>
-                  <Timer />
-                  <div className="tempo">
-                    <span>Скорость переходов</span>
-                    <div className="row">
-                      {speeds.map((n, i) => (
-                        <button
-                          key={n}
-                          className={s.speed === i ? "active" : ""}
-                          onClick={() => m.change({ speed: i })}
-                        >
-                          {n}
-                        </button>
-                      ))}
-                    </div>
+          <div className="controlsRow row">
+            <Sun />
+            <Slider
+              label="Яркость"
+              value={s.level}
+              set={(level) => m.change({ level })}
+            />
+            <div className="divider" />
+            {s.mode === 2 ? (
+              <>
+                <Timer />
+                <div className="tempo">
+                  <span>Скорость переходов</span>
+                  <div className="row">
+                    {speeds.map((n, i) => (
+                      <button
+                        key={n}
+                        className={
+                          !s.durations && s.speed === i ? "active" : ""
+                        }
+                        onClick={() => m.change({ speed: i })}
+                      >
+                        {n}
+                      </button>
+                    ))}
                   </div>
-                  <button
-                    className="pause"
-                    title={m.paused ? "Продолжить" : "Пауза"}
-                    onClick={() => m.pause()}
-                  >
-                    {m.paused ? <Play /> : <Pause />}
-                  </button>
-                </>
-              ) : s.mode === 1 ? (
-                <>
-                  <Color value={s.color} set={(color) => m.change({ color })} />
-                  <Slider
-                    label="Насыщенность"
-                    value={Math.round(m.target.s * 100)}
-                    set={(n) =>
-                      m.change({ color: rgb({ ...m.target, s: n / 100 }) })
-                    }
-                  />
-                </>
-              ) : (
-                <>
-                  <Slider
-                    label="Скорость эффекта"
-                    value={s.rate}
-                    set={(rate) => m.change({ rate })}
-                  />
-                  <button onClick={() => open(5)}>Каталог</button>
-                </>
-              )}
+                </div>
+                <button
+                  className="pause"
+                  title={m.paused ? "Продолжить" : "Пауза"}
+                  onClick={() => m.pause()}
+                >
+                  {m.paused ? <Play /> : <Pause />}
+                </button>
+              </>
+            ) : (
+              <>
+                <Color value={s.color} set={(color) => m.change({ color })} />
+                <Slider
+                  label="Насыщенность"
+                  value={Math.round(m.target.s * 100)}
+                  set={(n) =>
+                    m.change({ color: rgb({ ...m.target, s: n / 100 }) })
+                  }
+                />
+              </>
+            )}
+          </div>
+          {s.mode === 2 && (
+            <div className="timing">
+              <Slider
+                label="Смена цвета"
+                value={fade}
+                min={0.5}
+                max={30}
+                step={0.5}
+                unit=" с"
+                set={(v) => m.change({ durations: [v, hold] })}
+              />
+              <Slider
+                label="Пауза на цвете"
+                value={hold}
+                max={20}
+                step={0.5}
+                unit=" с"
+                set={(v) => m.change({ durations: [fade, v] })}
+              />
+              <label title="Смешивать два соседних цвета напрямую, без обхода цветового круга">
+                <input
+                  type="checkbox"
+                  checked={!!s.direct}
+                  onChange={() => m.change({ direct: !s.direct })}
+                />
+                Меньше промежуточных оттенков
+              </label>
             </div>
           )}
         </div>
@@ -390,7 +385,7 @@ function App() {
             filter(false);
           }}
         >
-          Vibes
+          Настроения
         </button>
         <button
           className={fav ? "active" : ""}
@@ -455,16 +450,9 @@ function App() {
                 <X />
               </button>
             </div>
-            {tab !== 6 && (
+            {tab !== 4 && (
               <nav>
-                {[
-                  Radio,
-                  Sun,
-                  SlidersHorizontal,
-                  Monitor,
-                  FlaskConical,
-                  Sparkles,
-                ].map((Icon, i) => (
+                {[Radio, Sun, SlidersHorizontal, Monitor].map((Icon, i) => (
                   <button
                     key={i}
                     title={tabs[i]}
@@ -478,12 +466,10 @@ function App() {
               </nav>
             )}
             <div className="body">
-              {tab === 6 ? (
-                <Editor initial={editing} close={() => open(-1)} />
-              ) : tab === 5 ? (
-                <Effects />
+              {tab === 5 ? (
+                <Lamp colors={scene.colors} current={color} demo={m.demo} />
               ) : tab === 4 ? (
-                <Lab />
+                <Editor initial={editing} close={() => open(-1)} />
               ) : tab === 2 ? (
                 <Calibration />
               ) : (
@@ -499,7 +485,7 @@ function App() {
 function Editor({ initial, close }: { initial: Scene; close: () => void }) {
   const [scene, set] = useState(initial);
   const patch = (p: Partial<Scene>) => set({ ...scene, ...p });
-  const { colors, positions } = scene;
+  const { colors } = scene;
   return (
     <>
       <input
@@ -514,23 +500,7 @@ function Editor({ initial, close }: { initial: Scene; close: () => void }) {
         value={scene.desc}
         onChange={(e) => patch({ desc: e.target.value })}
       />
-      <div
-        className="strip"
-        style={{ background: gradient(scene), opacity: scene.level / 100 }}
-      />
-      <div className="row">
-        Gradient Studio · только на экране
-        <Choice
-          items={["Плавно", "Сегменты"]}
-          value={+scene.segments}
-          set={(i) => patch({ segments: !!i })}
-        />
-      </div>
-      <Photo
-        apply={(colors) =>
-          patch({ colors, positions: positionsFor(colors.length) })
-        }
-      />
+      <Photo apply={(colors) => patch({ colors })} />
       {colors.map((c, i) => (
         <div className="row" key={i}>
           <Color
@@ -539,19 +509,11 @@ function Editor({ initial, close }: { initial: Scene; close: () => void }) {
               patch({ colors: colors.map((v, j) => (i === j ? hex : v)) })
             }
           />
-          <Slider
-            label={"Точка " + (i + 1)}
-            value={positions[i]}
-            set={(n) =>
-              patch({ positions: positions.map((v, j) => (i === j ? n : v)) })
-            }
-          />
           <button
             disabled={colors.length <= 2}
             onClick={() =>
               patch({
                 colors: colors.filter((_, j) => i !== j),
-                positions: positions.filter((_, j) => i !== j),
               })
             }
           >
@@ -564,23 +526,15 @@ function Editor({ initial, close }: { initial: Scene; close: () => void }) {
         onClick={() =>
           patch({
             colors: [...colors, "#ffe990"],
-            positions: [...positions, 50],
           })
         }
       >
-        Добавить точку
+        Добавить цвет
       </button>
       <Slider
         label="Яркость"
         value={scene.level}
         set={(level) => patch({ level })}
-      />
-      <Choice
-        items={speeds}
-        value={scene.speed}
-        set={(speed) =>
-          patch({ speed, fade: timings[speed][0], hold: timings[speed][1] })
-        }
       />
       <div className="row">
         <button
@@ -672,7 +626,7 @@ function Options({ tab }: { tab: number }) {
         ) : (
           <>
             <button disabled={m.busy} onClick={() => m.scan()}>
-              Поиск BLE
+              Найти ленту
             </button>
             {(s.address || m.demo) && (
               <button disabled={m.busy} onClick={() => m.connect()}>
@@ -708,10 +662,9 @@ function Options({ tab }: { tab: number }) {
         </button>
       )}
       <small>
-        MR Star · GATT–DEMO · FFF0 / FFF3 / FFF4. Кнопка питания использует
-        яркость 0. Полное гашение требует проверки.
+        MR Star · GATT–DEMO. Кнопка питания использует яркость 0. Полное гашение
+        требует проверки.
       </small>
-      {m.logs.length > 0 && <code>{m.logs[0]}</code>}
     </>
   );
 }
@@ -761,7 +714,6 @@ function Calibration() {
         className="primary"
         disabled={!m.connected || !m.power || m.busy || !s.limit}
         onClick={() => {
-          if (m.manual || s.mode === 0 || s.mode === 3) m.change({ mode: 1 });
           start(true);
         }}
       >
@@ -777,7 +729,9 @@ function Calibration() {
           onChange={(e) => m.change({ profile: e.target.value })}
         >
           {Object.keys(s.profiles).map((n) => (
-            <option key={n}>{n}</option>
+            <option key={n} value={n}>
+              {n === "Default" ? "Основной" : n}
+            </option>
           ))}
         </select>
         <input
@@ -818,19 +772,20 @@ function Calibration() {
       <div className="compare">
         {[m.target, m.output].map((c, i) => (
           <div key={i} style={{ borderLeft: "24px solid " + rgb(c) }}>
-            {i ? "К отправке" : "Цель"} {rgb(c)} · H {Math.round(c.h)}° S{" "}
-            {Math.round(c.s * 100)}% B {Math.round(c.v * 100)}%
+            {i ? "К отправке" : "Цель"} {rgb(c)} · Оттенок {Math.round(c.h)}°
+            Насыщенность {Math.round(c.s * 100)}% Яркость{" "}
+            {Math.round(c.v * 100)}%
           </div>
         ))}
       </div>
       <div className="two">
-        {global("hue", "Hue", -180, 180)}
+        {global("hue", "Оттенок", -180, 180)}
         {global("sat", "Насыщенность")}
         {global("value", "Яркость")}
         {global("warm", "Теплота", -50, 50)}
-        {global("r", "R")}
-        {global("g", "G")}
-        {global("b", "B")}
+        {global("r", "Красный")}
+        {global("g", "Зелёный")}
+        {global("b", "Синий")}
         {global("gamma", "Гамма", 0.1, 3, 0.1)}
       </div>
       <Slider
@@ -848,7 +803,7 @@ function Calibration() {
           {(["dh", "ds", "dv"] as const).map((key, i) => (
             <Slider
               key={key}
-              label={["Δ Hue", "Δ Saturation", "Δ Brightness"][i]}
+              label={["Δ Оттенок", "Δ Насыщенность", "Δ Яркость"][i]}
               min={i ? -100 : -180}
               max={i ? 100 : 180}
               unit={i ? "%" : "°"}
@@ -880,224 +835,6 @@ function Calibration() {
     </>
   );
 }
-const groups = [
-  "Все",
-  "Плавные",
-  "Разноцветные",
-  "Природные",
-  "Бегущие",
-  "Динамичные",
-  "Прочие",
-  "Избранные",
-];
-const group = (i: number) =>
-  (i >= 10 && i <= 15) || (i >= 47 && i <= 54)
-    ? 1
-    : i >= 55 && i <= 75
-      ? 3
-      : i >= 76 || (i >= 16 && i <= 27)
-        ? 4
-        : i <= 3
-          ? 2
-          : i <= 9
-            ? 5
-            : 6;
-function Effects() {
-  const { s } = m;
-  const [id, pick] = useState(s.effect),
-    [category, choose] = useState(0);
-  const note = s.notes[id] || {};
-  const edit = (k: string, v: string) =>
-    m.save({ notes: { ...s.notes, [id]: { ...note, [k]: v } } });
-  return (
-    <>
-      <small>
-        Предварительный каталог 1–117. Возможны вспышки, особенно 7–9. Нулевая
-        скорость не останавливает движение. Запуск только вручную.
-      </small>
-      <Choice items={groups} value={category} set={choose} />
-      <select size={6} value={id} onChange={(e) => pick(+e.target.value)}>
-        {effects.map((name, i) => {
-          const n = i + 1,
-            x = s.notes[n];
-          return (
-            (!category ||
-              (category === 7 ? x?.fav === "1" : category === group(n))) && (
-              <option key={n} value={n}>
-                {n} · {x?.name || name} {x?.fav === "1" ? "♥" : ""}
-              </option>
-            )
-          );
-        })}
-      </select>
-      <div className="row">
-        <button disabled={id <= 1} onClick={() => pick(id - 1)}>
-          −
-        </button>
-        <input
-          type="number"
-          min={1}
-          max={117}
-          value={id}
-          onChange={(e) =>
-            pick(Math.min(117, Math.max(1, Math.floor(+e.target.value))))
-          }
-        />
-        <button disabled={id >= 117} onClick={() => pick(id + 1)}>
-          +
-        </button>
-        <button onClick={() => edit("fav", note.fav === "1" ? "0" : "1")}>
-          <Heart fill={note.fav === "1" ? "currentColor" : "none"} />
-        </button>
-        <button
-          className="primary"
-          disabled={!m.connected || !m.power}
-          onClick={() => m.play(id)}
-        >
-          Запустить №{id}
-        </button>
-      </div>
-      <Slider
-        label="Скорость активного эффекта"
-        value={s.rate}
-        set={(rate) => m.change({ rate })}
-      />
-      <Slider
-        label="Яркость"
-        value={s.level}
-        set={(level) => m.change({ level })}
-      />
-      <div className="two">
-        {[
-          "name",
-          "Палитра",
-          "Минимальная скорость",
-          "Результат проверки",
-          "Комментарии",
-        ].map((k) => (
-          <input
-            key={k}
-            placeholder={k === "name" ? "Название" : k}
-            value={note[k] || ""}
-            onChange={(e) => edit(k, e.target.value)}
-          />
-        ))}
-        {["Пространственный", "Движение", "Мигание", "Остановка"].map((k) => (
-          <label key={k}>
-            {k}{" "}
-            <Choice
-              items={["?", "Да", "Нет"]}
-              value={+(note[k] || 0)}
-              set={(i) => edit(k, String(i))}
-            />
-          </label>
-        ))}
-      </div>
-    </>
-  );
-}
-function Lab() {
-  const [hex, set] = useState("BC040600500352000055"),
-    [mode, choose] = useState(0);
-  const [topic, study] = useState(0);
-  const notes = m.s.notes.research || {};
-  return (
-    <>
-      <Slider
-        label={"Частота BLE · сейчас до " + m.queue.hz}
-        value={m.s.hz}
-        min={2}
-        max={20}
-        unit=" Гц"
-        set={(hz) => m.change({ hz })}
-      />
-      <details>
-        <summary>
-          BLE Inspector · FFF4 {m.services.length ? "подписка активна" : ""}
-        </summary>
-        {m.devices.map((d) => (
-          <p key={d.id}>
-            {d.name} {d.id}
-          </p>
-        ))}
-        {m.services.map((s, i) => (
-          <pre key={i}>
-            {s.uuid}
-            {s.chars.map((c) => "\n → " + c.uuid + " " + c.props.join(", "))}
-          </pre>
-        ))}
-      </details>
-      <b>HEX Terminal</b>
-      <div className="row">
-        <input value={hex} onChange={(e) => set(e.target.value)} />
-        <Choice
-          items={["auto", "write", "write-without-response"]}
-          value={mode}
-          set={choose}
-        />
-        <button
-          disabled={!m.connected || m.busy}
-          onClick={() =>
-            m.raw(hex, ["auto", "write", "write-without-response"][mode])
-          }
-        >
-          Отправить
-        </button>
-      </div>
-      <Research hex={hex} set={set} />
-      <div className="row">
-        {["BC01010155", "BC01010055"].map((x) => (
-          <button key={x} onClick={() => set(x)}>
-            {x}
-          </button>
-        ))}
-        Питание · не проверено
-      </div>
-      <small>
-        Ручная запись приостанавливает автоматику и обходит ограничение яркости.
-        Для возврата выберите режим.
-      </small>
-      <details>
-        <summary>Protocol Research</summary>
-        <Choice
-          items={[
-            "Палитры",
-            "Сегменты",
-            "Отдельные LED",
-            "Статический градиент",
-            "Остановка анимации",
-            "Загрузка эффектов",
-          ]}
-          value={topic}
-          set={study}
-        />
-        <textarea
-          placeholder="Гипотеза, команда и результат ручной проверки"
-          value={notes[topic] || ""}
-          onChange={(e) =>
-            m.save({
-              notes: {
-                ...m.s.notes,
-                research: { ...notes, [topic]: e.target.value },
-              },
-            })
-          }
-        />
-      </details>
-      <div className="row">
-        Журнал
-        <button
-          onClick={() => navigator.clipboard.writeText(m.logs.join("\n"))}
-        >
-          Копировать
-        </button>
-      </div>
-      <pre>{m.logs.join("\n")}</pre>
-    </>
-  );
-}
-createRoot(document.getElementById("root")!).render(<App />);
-
 function MatchWizard({ close }: { close: () => void }) {
   const [index, step] = useState(0);
   const [points, edit] = useState(() =>
@@ -1193,10 +930,11 @@ function Photo({ apply }: { apply: (colors: string[]) => void }) {
   const [error, msg] = useState("");
   return (
     <>
-      <label>
-        Палитра из фото{" "}
+      <label className="photo">
+        Выбрать палитру из фотографии
         <input
           type="file"
+          hidden
           accept="image/png,image/jpeg,image/webp"
           onChange={async (e) => {
             const file = e.target.files?.[0];
@@ -1223,98 +961,4 @@ function Photo({ apply }: { apply: (colors: string[]) => void }) {
     </>
   );
 }
-function Research({ hex, set }: { hex: string; set: (x: string) => void }) {
-  const [report, show] = useState("");
-  const [note, write] = useState("");
-  const notes = m.s.notes.trials || {};
-  let detail = "",
-    key = "";
-  try {
-    detail = describe(hex);
-    key = decode(hex).hex;
-  } catch {
-    detail = "Проверьте BC, длину, данные и 55";
-  }
-  return (
-    <>
-      <small>{detail}</small>
-      <details>
-        <summary>Исследование адресации · журнал проб</summary>
-        <p>
-          Проба A · сохранится ли рисунок при смене оттенка? Выберите шаг,
-          нажмите «Отправить» и подтвердите. Возможны вспышки. Проверьте каждый
-          шаг отдельно.
-        </p>
-        <div className="row">
-          {["BC0602000E55", "BC08010055", "BC0406012C03E8000055"].map(
-            (x, i) => (
-              <button
-                key={x}
-                className={key === x ? "active" : ""}
-                onClick={() => set(x)}
-              >
-                {["1 · Эффект 14", "2 · Скорость 0", "3 · Пурпурный"][i]}
-              </button>
-            ),
-          )}
-        </div>
-        <small>
-          После шага 3 проверьте, остались ли разные цвета одновременно. Если
-          вся лента стала пурпурной, команда 04 переключает режим. Этот тест не
-          адресует отдельные LED.
-        </small>
-        <p>
-          Вставьте одну команду в HEX Terminal. Отправка только по кнопке. После
-          проверки опишите, какие участки изменились.
-        </p>
-        <textarea
-          placeholder="Начало, середина, конец, движение…"
-          value={note}
-          onChange={(e) => write(e.target.value)}
-        />
-        <button
-          disabled={!key || !note.trim()}
-          onClick={() => {
-            m.save({
-              notes: { ...m.s.notes, trials: { ...notes, [key]: note } },
-            });
-            write("");
-          }}
-        >
-          Записать наблюдение
-        </button>
-        {Object.entries(notes).map(([packet, result]) => (
-          <button
-            style={{ overflowWrap: "anywhere" }}
-            key={packet}
-            onClick={() => {
-              set(packet);
-              write(result);
-            }}
-          >
-            {packet} · {result}
-          </button>
-        ))}
-        <p>
-          Импорт собственного Android btsnoop_hci.log. Локально, без отправки
-          команд. Показаны исходящие записи BC всех соединений, handle не равен
-          адресу светодиода.
-        </p>
-        <input
-          type="file"
-          onChange={async (e) => {
-            const f = e.target.files?.[0];
-            if (!f) return;
-            try {
-              if (f.size > 64 * 1024 * 1024) throw Error("Максимум 64 МБ");
-              show(readSnoop(await f.arrayBuffer()));
-            } catch (err) {
-              show(String(err));
-            }
-          }}
-        />
-        {report && <pre>{report}</pre>}
-      </details>
-    </>
-  );
-}
+createRoot(document.getElementById("root")!).render(<App />);

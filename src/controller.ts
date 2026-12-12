@@ -1,3 +1,4 @@
+import { LampQueue, wallColor, wallFrame } from "./pair";
 import {
   Queue,
   calibrate,
@@ -5,7 +6,7 @@ import {
   rgb,
   mr,
   transition,
-  decode,
+  retime,
   timings,
 } from "./engine";
 import { restore, type Settings, type Scene } from "./scenes";
@@ -19,6 +20,9 @@ type Event = {
   scene?: string;
 };
 interface Bridge {
+  lamp(
+    args: import("./Lamp").LampRequest,
+  ): Promise<import("./Lamp").LampResult>;
   load(): Settings;
   save(data: Settings): Promise<void>;
   ble(req: {
@@ -26,7 +30,6 @@ interface Bridge {
     id?: string;
     hex?: string;
     mode?: string;
-    manual?: boolean;
   }): Promise<unknown>;
   listen(fn: (event: Event) => void): void;
   done(): void;
@@ -57,8 +60,6 @@ export class Controller {
   logs: string[] = [];
   seconds = 0;
   last = performance.now();
-  manual = false;
-  effectActive = false;
   private tick?: ReturnType<typeof setInterval>;
   private retry?: ReturnType<typeof setTimeout>;
   private delay = 3000;
@@ -86,7 +87,13 @@ export class Controller {
   }
   get target() {
     return this.s.mode === 2
-      ? transition(this.scene.colors, this.seconds, this.s.speed)
+      ? transition(
+          this.scene.colors,
+          this.seconds,
+          this.s.speed,
+          this.s.durations,
+          this.s.direct,
+        )
       : hsv(this.s.color);
   }
   match?: ReturnType<typeof calibrate>;
@@ -103,17 +110,32 @@ export class Controller {
     this.logs.unshift(
       new Date().toLocaleTimeString() +
         " " +
-        (this.demo ? "DEMO " : "") +
+        (this.demo ? "Демо " : "") +
         String(msg),
     );
     this.logs.length = Math.min(180, this.logs.length);
     this.update();
   }
+  wall = new LampQueue(
+    (q) => api!.lamp(q),
+    () => this.update(),
+  );
+  get wallTarget() {
+    return wallColor(this.s, this.scene.colors, this.seconds, this.target);
+  }
+  syncWall() {
+    if (!this.s.pair || this.demo || this.match || !this.connected) return;
+    this.wall.put({
+      op: "sync",
+      id: this.s.pair.id,
+      value: wallFrame(this.s, this.wallTarget, this.power),
+    });
+  }
   queue = new Queue(
     async (hex) => {
       if (!this.demo && !(await api!.ble({ op: "write", hex, mode: "auto" })))
         throw Error("Запись отменена");
-      this.log("TX " + hex);
+      this.log("Отправлено " + hex);
     },
     (err) => {
       this.log(err);
@@ -124,7 +146,7 @@ export class Controller {
     this.queue.hz = this.s.hz;
     api?.listen((e) => {
       if (e.error) this.log(e.error);
-      if (e.rx) this.log("RX " + e.rx);
+      if (e.rx) this.log("Получено " + e.rx);
       if (e.lost && !this.demo && this.connected) this.loss();
       if (e.scene) {
         const s = this.s.scenes.find((x) => x.id === e.scene);
@@ -155,7 +177,14 @@ export class Controller {
     this.stopped = true;
     this.queue.clear();
     if (this.connected && this.s.offExit) this.queue.put("power", mr.level(0));
-    await this.queue.idle();
+    await Promise.all([
+      this.queue.idle(),
+      this.wall.finish(
+        this.s.offExit && this.s.pair && !this.demo && this.connected
+          ? { op: "send", kind: "on", value: false, id: this.s.pair.id }
+          : undefined,
+      ),
+    ]);
     api?.done();
   }
   save(p: Partial<Settings>) {
@@ -171,22 +200,19 @@ export class Controller {
     this.update();
   }
   change(p: Partial<Settings>) {
-    if (p.speed !== undefined && !p.id) {
-      const [a, b] = timings[this.s.speed],
-        [c, d] = timings[p.speed],
-        phase = this.seconds % (a + b);
-      this.seconds =
-        Math.floor(this.seconds / (a + b)) * (c + d) +
-        (phase <= b ? (phase * d) / b : d + ((phase - b) * c) / a);
+    if ("pair" in p && p.pair?.id !== this.s.pair?.id) this.wall.clear();
+    if (p.speed !== undefined || p.durations) {
+      const after = p.durations ?? timings[p.speed ?? this.s.speed];
+      this.seconds = retime(
+        this.seconds,
+        this.s.durations ?? timings[this.s.speed],
+        after,
+      );
+      p = { ...p, durations: p.durations };
     }
     if (p.mode !== undefined || p.id || p.color) {
       this.seconds = 0;
       this.paused = false;
-      const stop =
-        p.mode === 0 || p.mode === 3 || this.s.mode === 3 || this.manual;
-      this.manual = false;
-      this.effectActive = false;
-      if (stop) this.queue.clear();
     }
     if (p.hz) this.queue.hz = p.hz;
     this.save(p);
@@ -195,10 +221,8 @@ export class Controller {
   select(scene: Scene) {
     this.change({
       id: scene.id,
-      mode: this.s.mode === 3 ? 2 : this.s.mode,
       color: scene.colors[0],
       level: scene.level,
-      speed: scene.speed,
     });
   }
   replace(scene: Scene) {
@@ -208,9 +232,8 @@ export class Controller {
   }
   toggle() {
     this.power = !this.power;
-    this.manual = false;
     this.queue.clear();
-    this.run(true);
+    this.run();
   }
   pause() {
     if (this.s.mode === 2) {
@@ -218,7 +241,7 @@ export class Controller {
       this.run();
     }
   }
-  run(force = false) {
+  run() {
     this.lastPreview = "";
     clearInterval(this.tick);
     this.last = performance.now();
@@ -229,7 +252,6 @@ export class Controller {
         this.s.mode === 2 &&
         !this.paused &&
         this.power &&
-        !this.manual &&
         this.connected
       )
         this.seconds += (now - this.last) / 1000;
@@ -237,7 +259,6 @@ export class Controller {
       if (
         this.match ||
         this.s.mode !== 2 ||
-        this.manual ||
         this.paused ||
         !this.connected ||
         !this.power
@@ -251,23 +272,13 @@ export class Controller {
           this.update();
         }
       }
-      if (!this.connected || this.manual) return;
-      const { level, limit, rate, effect } = this.s;
-      const mode = this.match ? 1 : this.s.mode;
+      if (!this.connected) return;
+      this.syncWall();
       if (!this.power) {
         this.queue.put("power", mr.level(0));
         return;
       }
-      if (mode === 0 || (mode === 3 && !this.effectActive)) {
-        if (force)
-          this.queue.put("power", mr.level(Math.min(level, limit) * 10));
-        return;
-      }
-      if (mode === 3) {
-        this.queue.put("scene", mr.effect(effect));
-        this.queue.put("rate", mr.speed(rate));
-        this.queue.put("level", mr.level(Math.min(level, limit) * 10));
-      } else {
+      {
         const { h, s, v } = this.output;
         this.queue.put(
           "color",
@@ -282,43 +293,12 @@ export class Controller {
       this.power &&
       !this.paused &&
       !this.match &&
-      this.s.mode === 2 &&
-      !this.manual
+      this.s.mode === 2
     )
       this.tick = setInterval(frame, 1000 / this.s.hz);
   }
-  play(id: number) {
-    this.change({ mode: 3, effect: id });
-    this.effectActive = true;
-    this.run();
-  }
-  async raw(text: string, mode: string) {
-    if (this.busy) return;
-    try {
-      const { hex } = decode(text);
-      if (!this.connected || this.busy) throw Error("Нет подключения");
-      this.busy = true;
-      this.manual = true;
-      this.queue.clear();
-      this.run();
-      await this.queue.idle();
-      if (
-        !this.demo &&
-        !(await api!.ble({ op: "write", hex, mode, manual: true }))
-      ) {
-        this.log("Отменено");
-        return;
-      }
-      this.log("TX " + hex);
-    } catch (err) {
-      this.log(err);
-      if (String(err).includes("invoking")) this.loss();
-    } finally {
-      this.busy = false;
-      this.update();
-    }
-  }
   private reset() {
+    this.wall.clear();
     clearTimeout(this.retry);
     this.queue.clear();
     this.connected = false;
@@ -363,8 +343,6 @@ export class Controller {
     this.demo = !this.demo;
     this.devices = [];
     this.logs = [];
-    this.effectActive = false;
-    this.manual = false;
     this.power = true;
     this.seconds = 0;
     this.paused = false;

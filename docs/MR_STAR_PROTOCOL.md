@@ -1,5 +1,11 @@
 # MR Star BLE
 
+## Версия 1.2
+
+Журнал экспериментов версии 1.1. Терминал и встроенные эффекты убраны из версии 1.2, используются команды 04 и 05.
+
+## Архив предыдущих версий
+
 ## Данные владельца ленты
 
 Основание для рабочих команд — результаты владельца в nRF Connect на iPhone. Новых физических замеров при разработке не было.
@@ -19,7 +25,7 @@ GATT–DEMO рекламирует 2022. Сервис FFF0, запись FFF3 с
 
 На момент разработки все четыре репозитория читались через Git. Технические выводы относятся к указанным ревизиям.
 
-- [MR-Star-OpenRGB, led.py](https://github.com/witchbladeq/MR-Star-OpenRGB/blob/463885f/led.py), [protocol.md](https://github.com/witchbladeq/MR-Star-OpenRGB/blob/463885f/protocol.md), [scenes.md](https://github.com/witchbladeq/MR-Star-OpenRGB/blob/463885f/scenes.md). Python Bleak, операции BC, скорость 1–100 в CLI. Таблица 1–117 в src/effects.json получена из led.py по MIT, [лицензия](OpenRGB-LICENSE.txt). Группировка RudyAmbient ориентировочная. Кодирование через деление на 255 в ряде описаний совпадает с uint16 BE для этих ID.
+- [MR-Star-OpenRGB, led.py](https://github.com/witchbladeq/MR-Star-OpenRGB/blob/463885f/led.py), [protocol.md](https://github.com/witchbladeq/MR-Star-OpenRGB/blob/463885f/protocol.md), [scenes.md](https://github.com/witchbladeq/MR-Star-OpenRGB/blob/463885f/scenes.md). Python Bleak, операции BC, скорость 1–100 в CLI. Таблица 1–117 в docs/effects-reference.json получена из led.py по MIT, [лицензия](OpenRGB-LICENSE.txt). Группировка RudyAmbient ориентировочная. Кодирование через деление на 255 в ряде описаний совпадает с uint16 BE для этих ID.
 - [LEDAP, MRStarProtocol.swift](https://github.com/erion062/LEDAP/blob/eda1b12/Sources/LEDAP/BLE/MRStarProtocol.swift), [BLEManager.swift](https://github.com/erion062/LEDAP/blob/eda1b12/Sources/LEDAP/BLE/BLEManager.swift). CoreBluetooth, варианты записи, эффекты 1–117 и скорость 0–100. Длинный пакет яркости с четырьмя добавочными нулями отличается от проверенного короткого. В корне нет LICENSE, код не переносился.
 - [Tira-led, index.html](https://github.com/Luiscrespo-bot/Tira-led/blob/1a6455a/index.html). LUEI 1.1. Web Bluetooth, HSV с нулевым хвостом, длинная яркость, однобайтная скорость. Полярность питания противоположна OpenRGB. Код не переносился.
 - [GlowBridge, glow_frames.c](https://github.com/ronnygeo/GlowBridge/blob/84d8f66/Sources/CGlowProtocol/glow_frames.c), [BLEFixtureDriver.swift](https://github.com/ronnygeo/GlowBridge/blob/84d8f66/Sources/GlowBridgeKit/BLEFixtureDriver.swift). Apache-2.0. CoreBluetooth, приоритет FFF3, несколько диалектов. В варианте BC последние два байта 04 нулевые. Команды остальных семейств не переносились.

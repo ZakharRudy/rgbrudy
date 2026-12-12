@@ -1,9 +1,30 @@
 import { neutral, timings, type Profile } from "./engine";
-export const modes = [
-  "Gradient",
-  "Single Color",
-  "Transitions",
-  "Spatial Effects",
+const translated = [
+  "Ботаника",
+  "Мшистый лес",
+  "Сад радости",
+  "Персиковый закат",
+  "Тёплый лес",
+  "Вечерние мечты",
+  "Тропический сон",
+  "Золотой час",
+  "Весеннее цветение",
+  "Ретрорай",
+  "Утро с матча",
+  "Лавандовый закат",
+  "Коралловый риф",
+  "Осенний мох",
+  "Сад светлячков",
+  "Конфетный лофт",
+  "Кино в пастельных тонах",
+  "Цветущие холмы",
+  "Солнечный лофт",
+  "Светящиеся листья",
+  "Томатный клуб",
+  "Лунная поляна",
+  "Медовые соты",
+  "Персиковый фонарь",
+  "Мох и мята",
 ];
 export const presets = [
   [
@@ -148,40 +169,16 @@ export const presets = [
   ],
 ].map(([name, pal, desc, level], i) => ({
   id: "s" + i,
-  name: String(name),
+  name: translated[i],
+  originalName: String(name),
   desc: String(desc),
   level: Number(level),
   colors: String(pal)
     .split(" ")
     .map((c) => "#" + c),
-  positions: i >= 15 ? [0, 20, 40, 60, 80, 100] : [0, 33, 67, 100],
-  segments: false,
   fav: false,
-  speed: 0,
-  modes: modes.slice(0, 3),
-  fade: timings[0][0],
-  hold: timings[0][1],
 }));
 export type Scene = (typeof presets)[number];
-export function gradient(s: Scene) {
-  const stops = s.colors
-    .map((c, i) => ({ c, x: s.positions[i] }))
-    .sort((a, b) => a.x - b.x);
-  return (
-    "linear-gradient(90deg," +
-    stops
-      .map(
-        ({ c, x }, i) =>
-          c +
-          " " +
-          x +
-          "%" +
-          (s.segments ? " " + (stops[i + 1]?.x ?? 100) + "%" : ""),
-      )
-      .join(",") +
-    ")"
-  );
-}
 export const defaults = {
   version: 1,
   scenes: presets,
@@ -204,11 +201,23 @@ export const defaults = {
   hz: 10,
   profiles: { Default: neutral } as Record<string, Profile>,
   profile: "Default",
-  notes: {} as Record<string, Record<string, string>>,
-  effect: 10,
-  rate: 10,
 };
-export type Settings = typeof defaults;
+export type Settings = typeof defaults & {
+  durations?: number[];
+  direct?: boolean;
+  pair?: import("./pair").Pairing;
+};
+function validTiming(t: number[] | undefined) {
+  return (
+    Array.isArray(t) &&
+    t.length === 2 &&
+    t[0] >= 0.5 &&
+    t[0] <= 30 &&
+    t[1] >= 0 &&
+    t[1] <= 20 &&
+    t.every(Number.isFinite)
+  );
+}
 function valid(raw: Settings) {
   const within = (n: number, min: number, max: number) =>
     Number.isFinite(n) && n >= min && n <= max;
@@ -218,13 +227,11 @@ function valid(raw: Settings) {
     Object.entries(defaults).every(
       ([k, v]) => typeof raw[k as keyof Settings] === typeof v,
     ) &&
-    [raw.level, raw.base, raw.limit, raw.rate].every(
+    [raw.level, raw.base, raw.limit].every(
       (n) => Number.isInteger(n) && within(n, 0, 100),
     ) &&
     within(raw.hz, 2, 20) &&
-    Number.isInteger(raw.effect) &&
-    within(raw.effect, 1, 117) &&
-    !!modes[raw.mode] &&
+    [0, 1, 2, 3].includes(raw.mode) &&
     !!timings[raw.speed] &&
     !!timings[raw.baseSpeed] &&
     hex(raw.color) &&
@@ -237,11 +244,8 @@ function valid(raw: Settings) {
         typeof s.desc === "string" &&
         within(s.colors.length, 2, 10) &&
         s.colors.every(hex) &&
-        s.positions.length === s.colors.length &&
-        s.positions.every((n) => within(n, 0, 100)) &&
         Number.isInteger(s.level) &&
-        within(s.level, 0, 100) &&
-        !!timings[s.speed],
+        within(s.level, 0, 100),
     ) &&
     Object.hasOwn(raw.profiles, raw.profile) &&
     Object.values(raw.profiles).every(
@@ -252,9 +256,6 @@ function valid(raw: Settings) {
         ) &&
         p.gamma > 0 &&
         p.points.every((x) => [x.h, x.dh, x.ds, x.dv].every(Number.isFinite)),
-    ) &&
-    Object.values(raw.notes).every((n) =>
-      Object.values(n).every((v) => typeof v === "string"),
     )
   );
 }
@@ -264,7 +265,30 @@ export function restore(raw: Settings): Settings {
     const missing = presets.filter(
       (p) => !raw.scenes.some((s) => s.id === p.id),
     );
-    const state = { ...defaults, ...raw, scenes: [...raw.scenes, ...missing] };
+    const scenes = [...raw.scenes, ...missing].map((scene) => {
+      const stock = presets.find((p) => p.id === scene.id);
+      return stock && stock.originalName === scene.name
+        ? { ...scene, name: stock.name }
+        : scene;
+    });
+    const state: Settings = {
+      ...defaults,
+      ...raw,
+      mode: raw.mode === 1 ? 1 : 2,
+      scenes,
+      durations:
+        raw.restore && validTiming(raw.durations) ? raw.durations : undefined,
+      direct: raw.direct === true,
+      pair:
+        raw.pair &&
+        typeof raw.pair.id === "string" &&
+        ["same", "next"].includes(raw.pair.mode) &&
+        Number.isInteger(raw.pair.balance) &&
+        raw.pair.balance >= 1 &&
+        raw.pair.balance <= 100
+          ? raw.pair
+          : undefined,
+    };
     return {
       ...state,
       ...(!state.restore

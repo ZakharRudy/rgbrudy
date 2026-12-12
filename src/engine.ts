@@ -53,12 +53,45 @@ export const timings = [
   [30, 20],
   [12, 8],
   [4, 2],
+  [1, 0],
 ];
-export function transition(colors: string[], seconds: number, speed: number) {
-  const [fade, hold] = timings[speed],
+export function retime(seconds: number, before: number[], after: number[]) {
+  const [a, b] = before,
+    [c, d] = after;
+  const phase = seconds % (a + b);
+  return (
+    Math.floor(seconds / (a + b)) * (c + d) +
+    (phase < b ? (phase * d) / b : d + ((phase - b) * c) / a)
+  );
+}
+export function transition(
+  colors: string[],
+  seconds: number,
+  speed: number,
+  durations = timings[speed],
+  direct = false,
+) {
+  const [fade, hold] = durations,
     period = fade + hold,
     i = Math.floor(seconds / period) % colors.length;
   const t = clamp(((seconds % period) - hold) / fade);
+  if (direct) {
+    const from = colors[i],
+      to = colors[(i + 1) % colors.length];
+    const fraction = t * t * (3 - 2 * t);
+    return hsv(
+      "#" +
+        [1, 3, 5]
+          .map((k) => {
+            const x = parseInt(from.slice(k, k + 2), 16),
+              y = parseInt(to.slice(k, k + 2), 16);
+            return Math.round(x + (y - x) * fraction)
+              .toString(16)
+              .padStart(2, "0");
+          })
+          .join(""),
+    );
+  }
   return mix(
     hsv(colors[i]),
     hsv(colors[(i + 1) % colors.length]),
@@ -128,24 +161,11 @@ function uint(n: number, max: number, size = 4) {
 export interface Adapter {
   color: (h: number, s: number) => string;
   level: (v: number) => string;
-  effect: (id: number) => string;
-  speed: (n: number) => string;
 }
 export const mr: Adapter = {
   color: (h, s) => "BC0406" + uint(h, 359) + uint(s, 1000) + "000055",
   level: (v) => "BC0502" + uint(v, 1000) + "55",
-  effect: (id) => "BC0602" + uint(id, 65535) + "55",
-  speed: (n) => "BC0801" + uint(n, 100, 2) + "55",
 };
-export function decode(value: string) {
-  const hex = value.replace(/\s/g, "").toUpperCase();
-  if (
-    !/^BC(?:[0-9A-F]{2}){2,257}55$/.test(hex) ||
-    parseInt(hex.slice(4, 6), 16) * 2 + 8 !== hex.length
-  )
-    throw Error("Проверьте HEX, длину и BC…55");
-  return { hex, op: hex.slice(2, 4), payload: hex.slice(6, -2) };
-}
 export class Queue {
   private items = new Map<string, string>();
   private last = new Map<string, string>();

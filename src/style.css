@@ -636,3 +636,60 @@ textarea {
 article canvas {
   object-fit: cover;
 }
+.timing {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  align-items: center;
+  gap: 32px;
+  margin-top: 22px;
+  border-top: 1px solid #343935;
+  padding-top: 20px;
+  font-size: 14px;
+}
+.timing label:last-child {
+  max-width: 215px;
+  line-height: 1.55;
+  color: #d4ded2;
+}
+.photo {
+  padding: 12px;
+  background: #282e29;
+  border-radius: 12px;
+  text-align: center;
+  color: var(--accent);
+}
+@media (max-width: 1100px) {
+  .hero {
+    height: 248px;
+  }
+  .controlsRow {
+    gap: 9px;
+  }
+  .timing {
+    gap: 18px;
+  }
+  .tempo button {
+    font-size: 12px;
+  }
+}
+@media (max-width: 800px) {
+  .timing {
+    grid-template-columns: 1fr;
+  }
+}
+.lamp {
+  border: 0;
+  display: grid;
+  gap: 20px;
+  padding: 0;
+  margin: 0;
+}
+.lamp label {
+  flex: 1;
+}
+.lamp input[type="range"] {
+  display: block;
+  appearance: auto;
+  height: 16px;
+  margin-top: 8px;
+}
