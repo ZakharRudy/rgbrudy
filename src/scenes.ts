@@ -86,6 +86,66 @@ export const presets = [
     "Огоньки светлячков в траве",
     50,
   ],
+  [
+    "Bubble Loft",
+    "FF8822 FFBE19 C4EA39 17CAE8 9240FC FF63AC",
+    "Мандариновый диван, розовый пуф и яркий лайм",
+    82,
+  ],
+  [
+    "Candy Cinema",
+    "FF5740 FF9481 FFA2C4 B580F1 23CFFF 19EFCA",
+    "Коралловый свет и бирюзовое сияние экрана",
+    76,
+  ],
+  [
+    "Rolling Fields",
+    "115849 27994D 98C542 38B7DC 234EC9 A58AEF",
+    "Мох, кобальтовые тени и сиреневые поля",
+    80,
+  ],
+  [
+    "Sunlit Loft",
+    "FF8536 FFD78A D4DF67 88AD29 087955 235ED9",
+    "Солнечный лофт с ковром из мха и синим акцентом",
+    81,
+  ],
+  [
+    "Neon Leaves",
+    "00DE82 15EBDD 1AB4FF 8561FF ED68EB FF7644",
+    "Светящиеся листья в сумерках",
+    66,
+  ],
+  [
+    "Tomato Club",
+    "B8152E F33C25 FF7536 FFBE63 FF8886 EE4477",
+    "Томатный красный, тёплый апельсин и клубника",
+    64,
+  ],
+  [
+    "Moon Meadow",
+    "253487 3965DE 5AABFC B991FA DC68CD 7B40C9",
+    "Бархатные холмы в лунном свете",
+    65,
+  ],
+  [
+    "Honeycomb",
+    "FE5236 FF8D18 FFC631 24E479 00D1DD 317FFF",
+    "Янтарные соты, мята и ледяной синий",
+    70,
+  ],
+  [
+    "Peach Lantern",
+    "FF8D70 FFB38B FFD994 FFA2AE FA77B6 BF72DD",
+    "Розовый фонарь и мягкий свет потолка",
+    58,
+  ],
+  [
+    "Moss & Mint",
+    "126845 63A634 AFCF3D FFD45C 56E1B7 09BDC6",
+    "Лаймовая трава, золотые блики и мятное стекло",
+    75,
+  ],
 ].map(([name, pal, desc, level], i) => ({
   id: "s" + i,
   name: String(name),
@@ -94,7 +154,7 @@ export const presets = [
   colors: String(pal)
     .split(" ")
     .map((c) => "#" + c),
-  positions: [0, 33, 67, 100],
+  positions: i >= 15 ? [0, 20, 40, 60, 80, 100] : [0, 33, 67, 100],
   segments: false,
   fav: false,
   speed: 0,
@@ -201,7 +261,10 @@ function valid(raw: Settings) {
 export function restore(raw: Settings): Settings {
   try {
     if (!valid(raw)) return defaults;
-    const state = { ...defaults, ...raw };
+    const missing = presets.filter(
+      (p) => !raw.scenes.some((s) => s.id === p.id),
+    );
+    const state = { ...defaults, ...raw, scenes: [...raw.scenes, ...missing] };
     return {
       ...state,
       ...(!state.restore

@@ -24,7 +24,23 @@ import {
   Monitor,
 } from "lucide-react";
 import { studio as m, compatible } from "./controller";
-import { rgb, hsv, neutral, timings, type Profile } from "./engine";
+import {
+  targets,
+  fit,
+  extract,
+  positionsFor,
+  describe,
+  readSnoop,
+} from "./studio";
+import {
+  rgb,
+  hsv,
+  calibrate,
+  decode,
+  neutral,
+  timings,
+  type Profile,
+} from "./engine";
 import { gradient, presets, modes, type Scene } from "./scenes";
 import effects from "./effects.json";
 import { Art } from "./Art";
@@ -143,6 +159,7 @@ function App() {
   useSyncExternalStore(m.subscribe, m.snapshot);
   const [tab, open] = useState(-1),
     [fav, filter] = useState(false),
+    [vibes, showVibes] = useState(false),
     [editing, edit] = useState(m.scene);
   const { s, scene } = m,
     index = s.scenes.indexOf(scene);
@@ -209,7 +226,15 @@ function App() {
             key={scene.id}
             style={{ opacity: m.power ? 0.28 + (0.72 * s.level) / 100 : 0.14 }}
           >
-            <Art colors={scene.colors} index={index} wide />
+            <Art
+              colors={scene.colors}
+              index={
+                scene.id.startsWith("s")
+                  ? Number(scene.id.slice(1))
+                  : index + 25
+              }
+              wide
+            />
           </div>
           <div className="wash" />
           {s.mode === 1 && <div className="singleGlow" />}
@@ -349,10 +374,31 @@ function App() {
         <h2>Атмосферы</h2>
         <span className="count">{s.scenes.length}</span>
         <div className="space" />
-        <button className={!fav ? "active" : ""} onClick={() => filter(false)}>
+        <button
+          className={!fav && !vibes ? "active" : ""}
+          onClick={() => {
+            filter(false);
+            showVibes(false);
+          }}
+        >
           Все
         </button>
-        <button className={fav ? "active" : ""} onClick={() => filter(true)}>
+        <button
+          className={vibes ? "active" : ""}
+          onClick={() => {
+            showVibes(true);
+            filter(false);
+          }}
+        >
+          Vibes
+        </button>
+        <button
+          className={fav ? "active" : ""}
+          onClick={() => {
+            filter(true);
+            showVibes(false);
+          }}
+        >
           <Heart /> Избранные
         </button>
         <button className="create" onClick={() => editor(true)}>
@@ -362,10 +408,16 @@ function App() {
       </div>
       <div className="grid">
         {s.scenes.map((item, i) =>
-          fav && !item.fav ? null : (
+          (fav && !item.fav) ||
+          (vibes && !/^s(1[5-9]|2[0-4])$/.test(item.id)) ? null : (
             <article key={item.id} className={scene === item ? "selected" : ""}>
               <button className="card" onClick={() => m.select(item)}>
-                <Art colors={item.colors} index={i} />
+                <Art
+                  colors={item.colors}
+                  index={
+                    item.id.startsWith("s") ? Number(item.id.slice(1)) : i + 25
+                  }
+                />
                 <div className="caption">
                   {item.name}
                   <div className="dots">
@@ -474,6 +526,11 @@ function Editor({ initial, close }: { initial: Scene; close: () => void }) {
           set={(i) => patch({ segments: !!i })}
         />
       </div>
+      <Photo
+        apply={(colors) =>
+          patch({ colors, positions: positionsFor(colors.length) })
+        }
+      />
       {colors.map((c, i) => (
         <div className="row" key={i}>
           <Color
@@ -696,8 +753,24 @@ function Calibration() {
       set={(n) => patch({ [key]: n })}
     />
   );
+  const [wizard, start] = useState(false);
+  if (wizard) return <MatchWizard close={() => start(false)} />;
   return (
     <>
+      <button
+        className="primary"
+        disabled={!m.connected || !m.power || m.busy || !s.limit}
+        onClick={() => {
+          if (m.manual || s.mode === 0 || s.mode === 3) m.change({ mode: 1 });
+          start(true);
+        }}
+      >
+        Откалибровать ленту · 20 цветов
+      </button>
+      <small>
+        Включите свет и подключите ленту. Поправки сохраняются в отдельный
+        профиль. Ниже — ручные настройки.
+      </small>
       <div className="row">
         <select
           value={s.profile}
@@ -971,6 +1044,7 @@ function Lab() {
           Отправить
         </button>
       </div>
+      <Research hex={hex} set={set} />
       <div className="row">
         {["BC01010155", "BC01010055"].map((x) => (
           <button key={x} onClick={() => set(x)}>
@@ -1023,3 +1097,224 @@ function Lab() {
   );
 }
 createRoot(document.getElementById("root")!).render(<App />);
+
+function MatchWizard({ close }: { close: () => void }) {
+  const [index, step] = useState(0);
+  const [points, edit] = useState(() =>
+    targets.map((c) => ({ h: hsv(c).h, dh: 0, ds: 0, dv: 0 })),
+  );
+  const color = targets[index],
+    point = points[index];
+  const level = Math.min(m.s.limit, 80);
+  const ready = m.power && m.connected && !m.busy && level > 0;
+  useEffect(() => {
+    if (!ready) return;
+    m.match = calibrate(
+      hsv(color),
+      { ...neutral, points: [point] },
+      level,
+      m.s.limit,
+    );
+    m.run();
+  }, [point, color, ready, level]);
+  useEffect(
+    () => () => {
+      m.match = undefined;
+      m.queue.clear();
+      m.run();
+    },
+    [],
+  );
+  const finish = () => {
+    let n = 1;
+    while ("Лента " + n in m.s.profiles) n++;
+    const name = "Лента " + n;
+    m.save({
+      profile: name,
+      profiles: { ...m.s.profiles, [name]: fit(points) },
+    });
+    close();
+  };
+  return (
+    <>
+      <div className="row">
+        <b>Сопоставление · {index + 1} / 20</b>
+        <div className="space" />
+        <button onClick={close}>Отменить</button>
+      </div>
+      <progress
+        max={20}
+        value={index + 1}
+        style={{ width: "100%", accentColor: "var(--accent)" }}
+      />
+      <div style={{ background: color, height: 132, borderRadius: 18 }} />
+      <small>
+        Эталон {color.toUpperCase()} остаётся неизменным. Подстройте свет ленты
+        до визуального совпадения. Если оттенок уже подходит, нажмите
+        «Совпадает». Яркость сравнения {level}%. После 20 шагов появится новый
+        профиль.
+      </small>
+      {!ready && (
+        <b>Нужно подключение, включённый свет и ненулевой лимит яркости.</b>
+      )}
+      {(["dh", "ds", "dv"] as const).map((key, i) => (
+        <Slider
+          key={key}
+          label={["Оттенок ленты", "Насыщенность", "Светлее / темнее"][i]}
+          min={[-90, -73, -79][i]}
+          max={[90, 26, 20][i]}
+          value={Math.round(point[key] * (i ? 100 : 1))}
+          unit={i ? "%" : "°"}
+          set={(x) =>
+            edit(
+              points.map((p, j) =>
+                j === index ? { ...p, [key]: x / (i ? 100 : 1) } : p,
+              ),
+            )
+          }
+        />
+      ))}
+      <div className="row">
+        <button disabled={!index} onClick={() => step(index - 1)}>
+          Назад
+        </button>
+        <button
+          disabled={!ready}
+          className="primary"
+          onClick={() => (index === 19 ? finish() : step(index + 1))}
+        >
+          {index === 19 ? "Сохранить профиль" : "Совпадает →"}
+        </button>
+      </div>
+    </>
+  );
+}
+function Photo({ apply }: { apply: (colors: string[]) => void }) {
+  const [error, msg] = useState("");
+  return (
+    <>
+      <label>
+        Палитра из фото{" "}
+        <input
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          onChange={async (e) => {
+            const file = e.target.files?.[0];
+            if (!file) return;
+            try {
+              const img = await createImageBitmap(file, {
+                resizeWidth: 128,
+                resizeHeight: 128,
+              });
+              const canvas = document.createElement("canvas");
+              canvas.width = canvas.height = 128;
+              const ctx = canvas.getContext("2d")!;
+              ctx.drawImage(img, 0, 0);
+              img.close();
+              apply(extract(ctx.getImageData(0, 0, 128, 128).data));
+              msg("");
+            } catch {
+              msg("Не удалось выделить палитру. Попробуйте другое фото.");
+            }
+          }}
+        />
+      </label>
+      {error && <small>{error}</small>}
+    </>
+  );
+}
+function Research({ hex, set }: { hex: string; set: (x: string) => void }) {
+  const [report, show] = useState("");
+  const [note, write] = useState("");
+  const notes = m.s.notes.trials || {};
+  let detail = "",
+    key = "";
+  try {
+    detail = describe(hex);
+    key = decode(hex).hex;
+  } catch {
+    detail = "Проверьте BC, длину, данные и 55";
+  }
+  return (
+    <>
+      <small>{detail}</small>
+      <details>
+        <summary>Исследование адресации · журнал проб</summary>
+        <p>
+          Проба A · сохранится ли рисунок при смене оттенка? Выберите шаг,
+          нажмите «Отправить» и подтвердите. Возможны вспышки. Проверьте каждый
+          шаг отдельно.
+        </p>
+        <div className="row">
+          {["BC0602000E55", "BC08010055", "BC0406012C03E8000055"].map(
+            (x, i) => (
+              <button
+                key={x}
+                className={key === x ? "active" : ""}
+                onClick={() => set(x)}
+              >
+                {["1 · Эффект 14", "2 · Скорость 0", "3 · Пурпурный"][i]}
+              </button>
+            ),
+          )}
+        </div>
+        <small>
+          После шага 3 проверьте, остались ли разные цвета одновременно. Если
+          вся лента стала пурпурной, команда 04 переключает режим. Этот тест не
+          адресует отдельные LED.
+        </small>
+        <p>
+          Вставьте одну команду в HEX Terminal. Отправка только по кнопке. После
+          проверки опишите, какие участки изменились.
+        </p>
+        <textarea
+          placeholder="Начало, середина, конец, движение…"
+          value={note}
+          onChange={(e) => write(e.target.value)}
+        />
+        <button
+          disabled={!key || !note.trim()}
+          onClick={() => {
+            m.save({
+              notes: { ...m.s.notes, trials: { ...notes, [key]: note } },
+            });
+            write("");
+          }}
+        >
+          Записать наблюдение
+        </button>
+        {Object.entries(notes).map(([packet, result]) => (
+          <button
+            style={{ overflowWrap: "anywhere" }}
+            key={packet}
+            onClick={() => {
+              set(packet);
+              write(result);
+            }}
+          >
+            {packet} · {result}
+          </button>
+        ))}
+        <p>
+          Импорт собственного Android btsnoop_hci.log. Локально, без отправки
+          команд. Показаны исходящие записи BC всех соединений, handle не равен
+          адресу светодиода.
+        </p>
+        <input
+          type="file"
+          onChange={async (e) => {
+            const f = e.target.files?.[0];
+            if (!f) return;
+            try {
+              if (f.size > 64 * 1024 * 1024) throw Error("Максимум 64 МБ");
+              show(readSnoop(await f.arrayBuffer()));
+            } catch (err) {
+              show(String(err));
+            }
+          }}
+        />
+        {report && <pre>{report}</pre>}
+      </details>
+    </>
+  );
+}

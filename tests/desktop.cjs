@@ -22,11 +22,14 @@ async function run() {
     const click = (selector) => page.locator(selector).first().click();
     const close = () => page.keyboard.press("Escape");
     await page.waitForSelector("article");
-    assert.equal(await page.locator("article").count(), 15);
+    assert.equal(await page.locator("article").count(), 25);
     assert.deepEqual(
       await page.evaluate(() => [typeof window.studio, typeof window.require]),
       ["object", "undefined"],
     );
+    await click("text=Vibes");
+    assert.equal(await page.locator("article").count(), 10);
+    await click("button:text-is('Все')");
     await click("article:nth-child(2) .card");
     await click(".info .heart");
     await page.reload();
@@ -66,6 +69,14 @@ async function run() {
     );
     await click("text=Калибровка");
     await click("text=Тест 1/10");
+    await click("text=Откалибровать ленту");
+    await page.getByLabel("Оттенок ленты").press("ArrowRight");
+    for (let i = 0; i < 19; i++) await click("text=Совпадает →");
+    await click("text=Сохранить профиль");
+    assert.equal(
+      await page.locator(".body select").first().inputValue(),
+      "Лента 1",
+    );
     await close();
     await click(".status");
     await page.locator("input[type=checkbox]").last().click();

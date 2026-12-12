@@ -67,7 +67,7 @@ test("out of range values", () => {
 });
 test("RGB HSV round trip for every scene", () => {
   assert.deepEqual(hsv("#00ff00"), { h: 120, s: 1, v: 1 });
-  assert.equal(presets.length, 15);
+  assert.equal(presets.length, 25);
   for (const x of ["#000000", "#ffffff", ...presets.flatMap((s) => s.colors)])
     assert.equal(rgb(hsv(x)), x.toLowerCase());
 });
@@ -164,4 +164,55 @@ test("gradient sorts positions without changing the scene", () => {
 test("invalid saved ranges and profiles reset", () => {
   assert.equal(restore({ ...defaults, level: 200 }), defaults);
   assert.equal(restore({ ...defaults, profiles: {} }), defaults);
+});
+import { fit, targets, extract, describe, readSnoop } from "../src/studio";
+test("wizard fits 20 anchors and interpolates a previously unseen hue", () => {
+  const points = targets.map((c, i) => ({
+    h: hsv(c).h,
+    dh: i === 1 ? 10 : 0,
+    ds: 0,
+    dv: 0,
+  }));
+  const p = fit(points);
+  assert.throws(() => fit(points.slice(1)));
+  assert.ok(
+    Math.abs(calibrate(hsv(targets[1]), p, 80, 100).h - points[1].h - 10) < 0.5,
+  );
+  assert.ok(
+    Math.abs(calibrate({ h: 9, v: 0.8, s: 0.74 }, p, 80, 100).h - 14) < 0.5,
+  );
+});
+test("upgrade adds new scenes once preserving existing edits", () => {
+  const old = {
+    ...defaults,
+    scenes: presets.slice(0, 15).map((s) => ({ ...s, fav: true })),
+  };
+  const state = restore(restore(old));
+  assert.equal(state.scenes.length, 25);
+  assert.equal(state.scenes[0].fav, true);
+});
+test("extract distinct colors, ignore transparency", () => {
+  assert.deepEqual(
+    extract(
+      new Uint8ClampedArray([
+        255, 0, 0, 255, 255, 1, 1, 255, 0, 255, 0, 0, 0, 0, 255, 255,
+      ]),
+    ),
+    ["#ff0101", "#0000ff"],
+  );
+});
+test("ATT capture identifies BC frames and skips incoming traffic", () => {
+  const bytes = Buffer.from(
+    "6274736e6f6f700000000001000003EA" +
+      "000000120000001200000000000000000000000000000000" +
+      "0201200D0009000400522100BC0602000A55",
+    "hex",
+  );
+  const read = () => readSnoop(Uint8Array.from(bytes).buffer);
+  assert.match(read(), /BC0602000A55 · Номер эффекта 10/);
+  bytes[27] = 1;
+  assert.doesNotMatch(read(), /Номер эффекта/);
+  bytes[23] = 255;
+  assert.throws(read);
+  assert.match(describe("BC040600500352000055"), /H 80°/);
 });

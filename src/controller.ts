@@ -89,7 +89,9 @@ export class Controller {
       ? transition(this.scene.colors, this.seconds, this.s.speed)
       : hsv(this.s.color);
   }
+  match?: ReturnType<typeof calibrate>;
   get output() {
+    if (this.match) return this.match;
     return calibrate(
       this.target,
       this.profile,
@@ -223,6 +225,7 @@ export class Controller {
     const frame = () => {
       const now = performance.now();
       if (
+        !this.match &&
         this.s.mode === 2 &&
         !this.paused &&
         this.power &&
@@ -232,6 +235,7 @@ export class Controller {
         this.seconds += (now - this.last) / 1000;
       this.last = now;
       if (
+        this.match ||
         this.s.mode !== 2 ||
         this.manual ||
         this.paused ||
@@ -248,7 +252,8 @@ export class Controller {
         }
       }
       if (!this.connected || this.manual) return;
-      const { mode, level, limit, rate, effect } = this.s;
+      const { level, limit, rate, effect } = this.s;
+      const mode = this.match ? 1 : this.s.mode;
       if (!this.power) {
         this.queue.put("power", mr.level(0));
         return;
@@ -276,6 +281,7 @@ export class Controller {
       this.connected &&
       this.power &&
       !this.paused &&
+      !this.match &&
       this.s.mode === 2 &&
       !this.manual
     )

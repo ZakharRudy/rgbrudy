@@ -27,6 +27,55 @@ export const Art = memo(function Art({
       colors[2] || colors[0],
       colors.at(-1)!,
     ];
+    if (index >= 15 && index <= 24) {
+      const base = ctx.createLinearGradient(0, 0, w, h);
+      colors.forEach((c, i) => base.addColorStop(i / (colors.length - 1), c));
+      ctx.fillStyle = base;
+      ctx.fillRect(0, 0, w, h);
+      for (let j = 0; j < colors.length; j++) {
+        const x = w * ((j + 0.35) / colors.length),
+          y = h * (0.38 + 0.24 * Math.cos(j * 2 + index));
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(-0.8 + rnd());
+        ctx.scale((w / colors.length) * 1.25, h * 0.84);
+        const light = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+        light.addColorStop(0, colors[j]);
+        light.addColorStop(0.4, colors[j]);
+        light.addColorStop(1, colors[j] + "00");
+        ctx.fillStyle = light;
+        ctx.fillRect(-1, -1, 2, 2);
+        ctx.restore();
+      }
+      for (let j = 0; j < 5; j++) {
+        ctx.beginPath();
+        const phase = rnd() * 6;
+        for (let i = 0; i <= w; i += 2)
+          ctx.lineTo(
+            i,
+            h *
+              (0.35 +
+                0.14 * j +
+                0.15 * Math.sin((i / w) * 6 + phase) +
+                0.055 * Math.cos((i / w) * 12 + phase)),
+          );
+        ctx.lineTo(w, h);
+        ctx.lineTo(0, h);
+        ctx.closePath();
+        const g = ctx.createLinearGradient(
+          0,
+          h * (0.24 + j * 0.14),
+          0,
+          h * (0.75 + j * 0.14),
+        );
+        g.addColorStop(0, "#ffffff50");
+        g.addColorStop(0.27, colors[(j + 1) % colors.length] + "44");
+        g.addColorStop(1, "#11102b88");
+        ctx.fillStyle = g;
+        ctx.fill();
+      }
+      return;
+    }
     const dark = blend(a, "#050e10", 0.78);
     const x = wide ? w * 0.713 : w * (0.31 + rnd() * 0.45),
       y = h * (wide ? 0.39 : 0.3 + rnd() * 0.13);
