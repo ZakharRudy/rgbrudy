@@ -94,7 +94,7 @@ function command(lamp, kind, value) {
     devices: [
       {
         id: lamp.id,
-        capabilities: [{ type: prefix + type, state: { instance, value } }],
+        actions: [{ type: prefix + type, state: { instance, value } }],
       },
     ],
   };
@@ -106,8 +106,8 @@ function combined(lamp, frame) {
       ["color", frame.color],
       ["brightness", frame.brightness],
     ]) {
-      body.devices[0].capabilities.push(
-        command(lamp, kind, value).devices[0].capabilities[0],
+      body.devices[0].actions.push(
+        command(lamp, kind, value).devices[0].actions[0],
       );
     }
   }
@@ -142,14 +142,38 @@ async function request(token, body, transport = fetch) {
   const data = await res.json().catch(() => null);
   if (data?.status !== "ok") throw Error("Яндекс отклонил запрос");
   if (!body) return lamps(data);
-  const device = data.devices?.find((d) => d.id === body.devices[0].id);
-  for (const cap of body.devices[0].capabilities) {
-    const result = device?.capabilities?.find((c) => c.type === cap.type)?.state
-      ?.action_result;
-    if (result?.status !== "DONE")
+  // The write API accepts actions but reports their results in capabilities.
+  const [target] = body.devices;
+  const device = data.devices?.find((d) => d.id === target.id);
+  for (const action of target.actions) {
+    const { instance } = action.state;
+    const result = device?.capabilities?.find(
+      (c) =>
+        c.type === action.type &&
+        (c.state?.instance == null || c.state.instance === instance),
+    )?.state?.action_result;
+    if (result?.status !== "DONE") {
+      const code =
+        result?.error_code ??
+        device?.error_code ??
+        device?.action_result?.error_code;
+      const label = {
+        on: "Питание",
+        brightness: "Яркость",
+        temperature_k: "Белый свет",
+        rgb: "Цвет RGB",
+        hsv: "Цвет HSV",
+      }[instance];
+      const detail =
+        typeof code === "string" && /^[A-Z_]{2,50}$/.test(code)
+          ? "код ошибки " + code
+          : result?.status === "ERROR"
+            ? "Яндекс отклонил команду"
+            : "Яндекс не прислал подтверждение";
       throw Error(
-        "Команда не подтверждена. Проверьте питание лампы и связь в «Доме с Алисой».",
+        label + " — " + detail + ". Обновите список ламп и повторите.",
       );
+    }
   }
   return true;
 }

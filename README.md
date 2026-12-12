@@ -1,6 +1,6 @@
 # RudyAmbient · Студия освещения
 
-[Скачать установщик 1.2.0 для Windows x64](https://github.com/ZakharRudy/rgbrudy/releases/download/v1.2.0/RudyAmbient-Setup-1.2.0.exe) · [Контрольная сумма](https://github.com/ZakharRudy/rgbrudy/releases/download/v1.2.0/SHA256SUMS.txt)
+[Скачать установщик 1.2.1 для Windows x64](https://github.com/ZakharRudy/rgbrudy/releases/download/v1.2.1/RudyAmbient-Setup-1.2.1.exe) · [Контрольная сумма](https://github.com/ZakharRudy/rgbrudy/releases/download/v1.2.1/SHA256SUMS.txt)
 
 Локальное управление лентой MR Star. Дополнительно можно [подключить лампу Яндекса через интернет](docs/YANDEX.md). Предварительная сборка без цифровой подписи. Для запуска Python и Node.js устанавливать не требуется.
 

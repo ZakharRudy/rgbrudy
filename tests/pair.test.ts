@@ -91,20 +91,73 @@ const [lamp] = lamps({ devices });
 test("Yandex capabilities and RGB/HSV", () => {
   assert.equal(lamps({ devices }).length, 1);
   assert.equal(
-    command(lamp, "color", "#ff0000").devices[0].capabilities[0].state.value,
+    command(lamp, "color", "#ff0000").devices[0].actions[0].state.value,
     0xff0000,
   );
   assert.deepEqual(
-    command({ ...lamp, model: "hsv" }, "color", "#00ff00").devices[0]
-      .capabilities[0].state.value,
+    command({ ...lamp, model: "hsv" }, "color", "#00ff00").devices[0].actions[0]
+      .state.value,
     { h: 120, s: 100, v: 100 },
   );
   assert.throws(() => command(lamp, "temperature_k", 6700));
   assert.throws(() => command(lamp, "brightness", 101));
-  assert.equal(combined(lamp, { on: false }).devices[0].capabilities.length, 1);
+  assert.equal(combined(lamp, { on: false }).devices[0].actions.length, 1);
+});
+test("Yandex POST uses actions and reads capabilities independently", async () => {
+  const type = "devices.capabilities.color_setting";
+  let payload;
+  await request("test", command(lamp, "color", "#ff0080"), async (_, init) => {
+    payload = JSON.parse(String(init?.body));
+    return Response.json({
+      status: "ok",
+      devices: [
+        {
+          id: "lamp",
+          capabilities: [
+            {
+              type,
+              state: { instance: "rgb", action_result: { status: "DONE" } },
+            },
+          ],
+        },
+      ],
+    });
+  });
+  assert.deepEqual(payload, {
+    devices: [
+      {
+        id: "lamp",
+        actions: [{ type, state: { instance: "rgb", value: 0xff0080 } }],
+      },
+    ],
+  });
+});
+test("Yandex reports device errors without exposing response text", async () => {
+  await assert.rejects(
+    request("test", command(lamp, "on", true), async () =>
+      Response.json({
+        status: "ok",
+        devices: [
+          {
+            id: "lamp",
+            error_code: "DEVICE_UNREACHABLE",
+            error_message: "secret",
+          },
+        ],
+      }),
+    ),
+    (e: Error) =>
+      e.message.includes("DEVICE_UNREACHABLE") && !e.message.includes("secret"),
+  );
 });
 test("every action needs acknowledgement, errors stay visible", async () => {
   const body = combined(lamp, { on: true, brightness: 50, color: "#fedcba" });
+  assert.deepEqual(
+    body.devices[0].actions.map(
+      (a: { state: { instance: string } }) => a.state.instance,
+    ),
+    ["on", "rgb", "brightness"],
+  );
   const reply = (status: string) => async (url: string) => {
     assert.equal(url, "https://api.iot.yandex.net/v1.0/devices/actions");
     return Response.json({
@@ -112,7 +165,7 @@ test("every action needs acknowledgement, errors stay visible", async () => {
       devices: [
         {
           id: "lamp",
-          capabilities: body.devices[0].capabilities.map(
+          capabilities: body.devices[0].actions.map(
             (c: { type: string }, i: number) => ({
               type: c.type,
               state: { action_result: { status: i === 2 ? status : "DONE" } },
