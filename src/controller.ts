@@ -1,4 +1,4 @@
-import { LampQueue, wallColor, wallFrame } from "./pair";
+import { breathe, LampQueue, wallColor, wallFrame } from "./pair";
 import {
   Queue,
   calibrate,
@@ -9,7 +9,7 @@ import {
   retime,
   timings,
 } from "./engine";
-import { restore, type Settings, type Scene } from "./scenes";
+import { isDuo, restore, type Settings, type Scene } from "./scenes";
 type Device = { name: string; id: string; services: string[] };
 type Service = { uuid: string; chars: { uuid: string; props: string[] }[] };
 type Event = {
@@ -85,7 +85,12 @@ export class Controller {
   get profile() {
     return this.s.profiles[this.s.profile];
   }
+  get moving() {
+    return this.s.mode === 2 || (this.s.mode === 4 && this.s.pulse !== 0);
+  }
   get target() {
+    if (this.s.mode === 4)
+      return breathe(this.scene.colors[0], this.seconds, this.s.pulse);
     return this.s.mode === 2
       ? transition(
           this.scene.colors,
@@ -188,7 +193,7 @@ export class Controller {
     api?.done();
   }
   save(p: Partial<Settings>) {
-    this.s = { ...this.s, ...p };
+    this.s = { ...this.s, ...p, absoluteLamp: true };
     if (api && this.demo) return this.update();
     if (api) api.save(this.s).catch((err) => this.log(err));
     else
@@ -223,6 +228,14 @@ export class Controller {
       id: scene.id,
       color: scene.colors[0],
       level: scene.level,
+      ...(isDuo(scene.id)
+        ? {
+            mode: 4,
+            pair: this.s.pair && { ...this.s.pair, mode: "next" as const },
+          }
+        : this.s.mode === 4
+          ? { mode: 2 }
+          : {}),
     });
   }
   replace(scene: Scene) {
@@ -236,7 +249,7 @@ export class Controller {
     this.run();
   }
   pause() {
-    if (this.s.mode === 2) {
+    if (this.moving) {
       this.paused = !this.paused;
       this.run();
     }
@@ -249,7 +262,7 @@ export class Controller {
       const now = performance.now();
       if (
         !this.match &&
-        this.s.mode === 2 &&
+        this.moving &&
         !this.paused &&
         this.power &&
         this.connected
@@ -258,7 +271,7 @@ export class Controller {
       this.last = now;
       if (
         this.match ||
-        this.s.mode !== 2 ||
+        !this.moving ||
         this.paused ||
         !this.connected ||
         !this.power
@@ -293,7 +306,7 @@ export class Controller {
       this.power &&
       !this.paused &&
       !this.match &&
-      this.s.mode === 2
+      this.moving
     )
       this.tick = setInterval(frame, 1000 / this.s.hz);
   }

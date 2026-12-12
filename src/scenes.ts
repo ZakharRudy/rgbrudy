@@ -167,9 +167,31 @@ export const presets = [
     "Лаймовая трава, золотые блики и мятное стекло",
     75,
   ],
+  ["Ультрафиолет", "923AFF C2FF35", "Фиолетовый контур и лайм на листьях", 64],
+  [
+    "Лайм и манго",
+    "B3FF36 FF7826",
+    "Лайм над экраном и спелый мандарин слева",
+    52,
+  ],
+  ["Ночная оранжерея", "524AFF 22FFA0", "Ирис и светящаяся мята", 58],
+  ["Маракуйя", "FF4C87 FFC137", "Малиновый неон и медовая дымка", 54],
+  ["Сакура и лёд", "FF9DC8 69FFE3", "Пастельная сакура и мятное стекло", 44],
+  [
+    "Сумерки в тропиках",
+    "19DBFF FF6843",
+    "Голубая волна и закатный коралл",
+    50,
+  ],
+  ["Лава и мох", "FF6232 D5FA44", "Янтарное свечение и лимонная зелень", 47],
+  ["Сиреневый пломбир", "BE9CFF FFBD88", "Лаванда и абрикосовый свет", 42],
+  ["Папоротник", "31FF96 FA53CA", "Изумрудный контур и розовая орхидея", 48],
+  ["Глубокий океан", "3965FF FFA234", "Кобальт и тёплый янтарь", 60],
+  ["Гуава", "FF4770 57FFA9", "Арбузный сорбет и свежая мята", 50],
+  ["Медовый вечер", "FFAD62 FF608F", "Тёплый янтарь и розовый отблеск", 38],
 ].map(([name, pal, desc, level], i) => ({
   id: "s" + i,
-  name: translated[i],
+  name: translated[i] ?? String(name),
   originalName: String(name),
   desc: String(desc),
   level: Number(level),
@@ -178,6 +200,7 @@ export const presets = [
     .map((c) => "#" + c),
   fav: false,
 }));
+export const isDuo = (id: string) => /^s(2[5-9]|3[0-6])$/.test(id);
 export type Scene = (typeof presets)[number];
 export const defaults = {
   version: 1,
@@ -203,6 +226,8 @@ export const defaults = {
   profile: "Default",
 };
 export type Settings = typeof defaults & {
+  pulse?: number;
+  absoluteLamp?: boolean;
   durations?: number[];
   direct?: boolean;
   pair?: import("./pair").Pairing;
@@ -231,7 +256,7 @@ function valid(raw: Settings) {
       (n) => Number.isInteger(n) && within(n, 0, 100),
     ) &&
     within(raw.hz, 2, 20) &&
-    [0, 1, 2, 3].includes(raw.mode) &&
+    [0, 1, 2, 3, 4].includes(raw.mode) &&
     !!timings[raw.speed] &&
     !!timings[raw.baseSpeed] &&
     hex(raw.color) &&
@@ -274,7 +299,12 @@ export function restore(raw: Settings): Settings {
     const state: Settings = {
       ...defaults,
       ...raw,
-      mode: raw.mode === 1 ? 1 : 2,
+      mode: raw.mode === 4 ? 4 : raw.mode === 1 ? 1 : 2,
+      pulse:
+        typeof raw.pulse === "number" && raw.pulse >= 0 && raw.pulse <= 20
+          ? raw.pulse
+          : 10,
+      absoluteLamp: true,
       scenes,
       durations:
         raw.restore && validTiming(raw.durations) ? raw.durations : undefined,
@@ -284,9 +314,15 @@ export function restore(raw: Settings): Settings {
         typeof raw.pair.id === "string" &&
         ["same", "next"].includes(raw.pair.mode) &&
         Number.isInteger(raw.pair.balance) &&
-        raw.pair.balance >= 1 &&
+        raw.pair.balance >= 0 &&
         raw.pair.balance <= 100
-          ? raw.pair
+          ? {
+              ...raw.pair,
+              balance:
+                raw.absoluteLamp === true
+                  ? raw.pair.balance
+                  : Math.round((raw.level * raw.pair.balance) / 100),
+            }
           : undefined,
     };
     return {

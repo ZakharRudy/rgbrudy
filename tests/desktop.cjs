@@ -22,7 +22,7 @@ async function run() {
     const click = (selector) => page.locator(selector).first().click();
     const close = () => page.keyboard.press("Escape");
     await page.waitForSelector("article");
-    assert.equal(await page.locator("article").count(), 25);
+    assert.equal(await page.locator("article").count(), 37);
     assert.deepEqual(
       await page.evaluate(() => [typeof window.studio, typeof window.require]),
       ["object", "undefined"],
@@ -103,6 +103,7 @@ async function run() {
             ],
           };
         if (q.op === "sync") globalThis.frames.push(q.value);
+        if (q.op === "send") globalThis.manual = q;
         return { sent: true };
       });
       ipcMain.handle("ble", (_, q) =>
@@ -129,9 +130,31 @@ async function run() {
     await page.waitForTimeout(1700);
     assert.notEqual((await frame()).color, first);
     await close();
+    await click(".modes button:text-is('Пары')");
+    assert.equal(await page.locator("article").count(), 12);
+    await page.getByLabel("Дыхание", { exact: true }).press("Home");
+    await page.getByLabel("Лента", { exact: true }).press("Home");
+    await page.getByLabel("Лампа слева", { exact: true }).press("ArrowRight");
+    await page.waitForTimeout(1750);
+    assert.deepEqual(await frame(), {
+      on: true,
+      color: "#c2ff35",
+      brightness: 29,
+    });
     await click("[title='Питание']");
     await page.waitForTimeout(1700);
     assert.equal((await frame()).on, false);
+    await click("[title='Лампа Яндекса']");
+    await click("text=Разъединить лампу и ленту");
+    await close();
+    await page.getByLabel("Лампа слева", { exact: true }).press("End");
+    await page.waitForTimeout(600);
+    assert.deepEqual(await app.evaluate(() => globalThis.manual), {
+      op: "send",
+      id: "desk",
+      kind: "brightness",
+      value: 100,
+    });
     assert.deepEqual(errors, []);
     console.log("Electron smoke passed");
   } finally {

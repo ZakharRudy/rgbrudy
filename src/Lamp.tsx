@@ -57,6 +57,8 @@ export function Lamp({
   function choose(d: Device) {
     select(d.id);
     localStorage.yandexLamp = d.id;
+    if (d.brightness) localStorage.lampLevel = String(d.level ?? 60);
+    else localStorage.removeItem("lampLevel");
   }
   async function call(args: LampRequest) {
     if (!window.studio || demo) return;
@@ -79,6 +81,8 @@ export function Lamp({
         else if (res.linked)
           notify("В аккаунте не найдено ламп. Проверьте «Дом с Алисой».");
       }
+      if (res.sent && args.kind === "brightness")
+        localStorage.lampLevel = String(args.value);
       if (res.sent) notify("Яндекс подтвердил команду");
       if (args.op === "forget") {
         m.change({ pair: undefined });
@@ -152,7 +156,7 @@ export function Lamp({
                       className={m.s.pair?.mode === mode ? "active" : ""}
                       onClick={() =>
                         m.change({
-                          pair: { id, mode, balance: m.s.pair?.balance ?? 100 },
+                          pair: { id, mode, balance: m.s.pair?.balance ?? 28 },
                         })
                       }
                     >
@@ -161,9 +165,10 @@ export function Lamp({
                   ))}
                 </div>
                 <small>
-                  «Вместе» повторяет цвет ленты. «Дополняют» берёт следующий
-                  цвет палитры. Выбор режима включает связку и сохраняется после
-                  перезапуска.
+                  «Вместе» повторяет цвет ленты. В режиме «Пары» лампа слева
+                  получает второй оттенок при выборе «Дополняют». В других
+                  режимах «Дополняют» берёт следующий цвет палитры. Выбор режима
+                  включает связку и сохраняется после перезапуска.
                 </small>
                 {m.s.pair && (
                   <>
@@ -176,11 +181,11 @@ export function Lamp({
                         : "Ожидание подключения ленты"}
                     </div>
                     <label>
-                      Яркость лампы относительно ленты · {m.s.pair.balance}%
+                      Яркость лампы · {m.s.pair.balance}%
                       <input
                         style={{ display: "block", marginTop: 16 }}
                         type="range"
-                        min={1}
+                        min={0}
                         max={100}
                         value={m.s.pair.balance}
                         onChange={(e) =>

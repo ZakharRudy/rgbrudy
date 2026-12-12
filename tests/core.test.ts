@@ -54,7 +54,7 @@ test("out of range values", () => {
 });
 test("RGB HSV round trip for every scene", () => {
   assert.deepEqual(hsv("#00ff00"), { h: 120, s: 1, v: 1 });
-  assert.equal(presets.length, 25);
+  assert.equal(presets.length, 37);
   for (const x of ["#000000", "#ffffff", ...presets.flatMap((s) => s.colors)])
     assert.equal(rgb(hsv(x)), x.toLowerCase());
 });
@@ -167,7 +167,7 @@ test("upgrade adds new scenes once preserving existing edits", () => {
     scenes: presets.slice(0, 15).map((s) => ({ ...s, fav: true })),
   };
   const state = restore(restore(old));
-  assert.equal(state.scenes.length, 25);
+  assert.equal(state.scenes.length, 37);
   assert.equal(state.scenes[0].fav, true);
 });
 test("extract distinct colors, ignore transparency", () => {

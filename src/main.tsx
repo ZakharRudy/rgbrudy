@@ -25,7 +25,7 @@ import {
 import { studio as m, compatible } from "./controller";
 import { targets, fit, extract } from "./studio";
 import { rgb, hsv, calibrate, neutral, timings, type Profile } from "./engine";
-import { presets, type Scene } from "./scenes";
+import { isDuo, presets, type Scene } from "./scenes";
 
 import { Art } from "./Art";
 import "./style.css";
@@ -138,14 +138,62 @@ const tabs = [
   "Палитра",
   "Лампа Яндекса",
 ];
+function ManualLevel({ id }: { id: string }) {
+  const [level, set] = useState(Number(localStorage.lampLevel)),
+    [error, report] = useState("");
+  const timer = React.useRef<ReturnType<typeof setTimeout> | undefined>(
+    undefined,
+  );
+  useEffect(() => () => clearTimeout(timer.current), []);
+  return (
+    <div>
+      <Slider
+        label="Лампа слева"
+        value={level}
+        min={1}
+        set={(v) => {
+          set(v);
+          report("");
+          clearTimeout(timer.current);
+          timer.current = setTimeout(async () => {
+            if (m.demo || m.s.pair || localStorage.yandexLamp !== id) return;
+            try {
+              const result = await window.studio!.lamp({
+                op: "send",
+                id,
+                kind: "brightness",
+                value: v,
+              });
+              if (result.error) report(result.error);
+              else localStorage.lampLevel = String(v);
+            } catch {
+              report("Нет ответа от Яндекса");
+            }
+          }, 350);
+        }}
+      />
+      {error && <small>{error}</small>}
+    </div>
+  );
+}
 function App() {
   useSyncExternalStore(m.subscribe, m.snapshot);
   const [tab, open] = useState(-1),
+    [duos, showDuos] = useState(m.s.mode === 4),
     [fav, filter] = useState(false),
     [vibes, showVibes] = useState(false),
     [editing, edit] = useState(m.scene);
   const { s, scene } = m,
     index = s.scenes.indexOf(scene);
+  const visible = s.scenes.filter((item) =>
+    duos
+      ? isDuo(item.id)
+      : fav
+        ? item.fav
+        : vibes
+          ? /^s(1[5-9]|2[0-4])$/.test(item.id)
+          : true,
+  );
   const color = rgb(m.target);
   const [fade, hold] = s.durations ?? timings[s.speed];
   const editor = (fresh = false) => {
@@ -222,17 +270,79 @@ function App() {
           <div
             className="art"
             key={scene.id}
-            style={{ opacity: m.power ? 0.28 + (0.72 * s.level) / 100 : 0.14 }}
+            style={{
+              opacity: m.power
+                ? s.mode === 4
+                  ? 1
+                  : 0.28 + (0.72 * s.level) / 100
+                : 0.14,
+            }}
           >
-            <Art
-              colors={scene.colors}
-              index={
-                scene.id.startsWith("s")
-                  ? Number(scene.id.slice(1))
-                  : index + 25
-              }
-              wide
-            />
+            {s.mode === 4 ? (
+              <svg className="wallArt" viewBox="0 0 640 260" aria-hidden="true">
+                <g
+                  style={{
+                    color: rgb(m.wallTarget),
+                    opacity: Math.sqrt((s.pair?.balance ?? 28) / 100),
+                  }}
+                >
+                  <circle
+                    cx="107"
+                    cy="130"
+                    r="95"
+                    fill="currentColor"
+                    style={{ filter: "blur(38px)" }}
+                  />
+                  <circle
+                    cx="107"
+                    cy="130"
+                    r="14"
+                    fill="currentColor"
+                    stroke="white"
+                  />
+                </g>
+                <g
+                  fill="none"
+                  strokeLinecap="round"
+                  stroke={color}
+                  opacity={s.level / 100}
+                >
+                  <defs>
+                    <path
+                      id="outline"
+                      d="M206 65 C298 -18 276 120 364 52 S459 41 513 71 S614 149 551 178 S529 253 372 226 S231 145 171 207"
+                    />
+                  </defs>
+                  <use
+                    href="#outline"
+                    strokeWidth="47"
+                    style={{ filter: "blur(23px)" }}
+                  />
+                  <use
+                    href="#outline"
+                    strokeWidth="12"
+                    style={{ filter: "blur(5px)" }}
+                  />
+                  <use href="#outline" strokeWidth="5" />
+                  <use
+                    href="#outline"
+                    strokeWidth="2"
+                    stroke="white"
+                    opacity=".8"
+                  />
+                </g>
+              </svg>
+            ) : (
+              <Art
+                colors={scene.colors}
+                index={
+                  scene.id.startsWith("s")
+                    ? Number(scene.id.slice(1))
+                    : index + 25
+                }
+                wide
+              />
+            )}
           </div>
           <div className="wash" />
           {s.mode === 1 && <div className="singleGlow" />}
@@ -273,11 +383,24 @@ function App() {
         </div>
         <div className="controls">
           <div className="modes">
+            <button
+              className={s.mode === 4 ? "active" : ""}
+              onClick={() => {
+                showDuos(true);
+                filter(false);
+                showVibes(false);
+                if (s.mode !== 4) m.select(s.scenes.find((x) => isDuo(x.id))!);
+              }}
+            >
+              <Lightbulb />
+              Пары
+            </button>
             {[Palette, Waves].map((Icon, i) => (
               <button
                 key={i}
                 className={s.mode === i + 1 ? "active" : ""}
                 onClick={() => {
+                  showDuos(false);
                   if (s.mode !== i + 1) m.change({ mode: i + 1, color });
                 }}
               >
@@ -286,15 +409,77 @@ function App() {
               </button>
             ))}
           </div>
-          <div className="controlsRow row">
+          <div className="levels">
+            <Lightbulb />
+            {s.pair ? (
+              <Slider
+                label="Лампа слева"
+                value={s.pair.balance}
+                set={(balance) => m.change({ pair: { ...s.pair!, balance } })}
+              />
+            ) : !m.demo &&
+              localStorage.yandexLamp &&
+              localStorage.lampLevel &&
+              tab !== 5 ? (
+              <ManualLevel
+                key={localStorage.yandexLamp}
+                id={localStorage.yandexLamp}
+              />
+            ) : (
+              <button onClick={() => open(5)}>Настроить лампу</button>
+            )}
             <Sun />
             <Slider
-              label="Яркость"
+              label="Лента"
               value={s.level}
               set={(level) => m.change({ level })}
             />
-            <div className="divider" />
-            {s.mode === 2 ? (
+          </div>
+          <div className="controlsRow row">
+            {s.mode === 4 ? (
+              <>
+                <div className="duoLabels">
+                  <span>
+                    <i style={{ background: rgb(m.wallTarget) }} />
+                    Слева
+                  </span>
+                  <span>
+                    <i style={{ background: color }} />
+                    Контур
+                  </span>
+                </div>
+                {!s.pair ? (
+                  <button onClick={() => open(5)}>Связать · Дополняют</button>
+                ) : (
+                  <button
+                    onClick={() =>
+                      m.change({
+                        pair: {
+                          ...s.pair!,
+                          mode: s.pair!.mode === "next" ? "same" : "next",
+                        },
+                      })
+                    }
+                  >
+                    {s.pair.mode === "next" ? "Дополняют" : "Вместе"}
+                  </button>
+                )}
+                <Slider
+                  label="Дыхание"
+                  value={s.pulse ?? 10}
+                  max={20}
+                  set={(pulse) => m.change({ pulse })}
+                />
+                <button
+                  className="pause"
+                  disabled={s.pulse === 0}
+                  title={m.paused ? "Продолжить" : "Пауза"}
+                  onClick={() => m.pause()}
+                >
+                  {m.paused ? <Play /> : <Pause />}
+                </button>
+              </>
+            ) : s.mode === 2 ? (
               <>
                 <Timer />
                 <div className="tempo">
@@ -367,11 +552,22 @@ function App() {
       </section>
       <div className="row collection">
         <h2>Атмосферы</h2>
-        <span className="count">{s.scenes.length}</span>
+        <span className="count">{visible.length}</span>
         <div className="space" />
         <button
-          className={!fav && !vibes ? "active" : ""}
+          className={duos ? "active" : ""}
           onClick={() => {
+            showDuos(true);
+            filter(false);
+            showVibes(false);
+          }}
+        >
+          Пары
+        </button>
+        <button
+          className={!duos && !fav && !vibes ? "active" : ""}
+          onClick={() => {
+            showDuos(false);
             filter(false);
             showVibes(false);
           }}
@@ -382,6 +578,7 @@ function App() {
           className={vibes ? "active" : ""}
           onClick={() => {
             showVibes(true);
+            showDuos(false);
             filter(false);
           }}
         >
@@ -390,6 +587,7 @@ function App() {
         <button
           className={fav ? "active" : ""}
           onClick={() => {
+            showDuos(false);
             filter(true);
             showVibes(false);
           }}
@@ -402,35 +600,33 @@ function App() {
         </button>
       </div>
       <div className="grid">
-        {s.scenes.map((item, i) =>
-          (fav && !item.fav) ||
-          (vibes && !/^s(1[5-9]|2[0-4])$/.test(item.id)) ? null : (
-            <article key={item.id} className={scene === item ? "selected" : ""}>
-              <button className="card" onClick={() => m.select(item)}>
-                <Art
-                  colors={item.colors}
-                  index={
-                    item.id.startsWith("s") ? Number(item.id.slice(1)) : i + 25
-                  }
-                />
-                <div className="caption">
-                  {item.name}
-                  <div className="dots">
-                    {item.colors.map((c, j) => (
-                      <i key={j} style={{ background: c }} />
-                    ))}
-                  </div>
-                </div>
-              </button>
-              <HeartButton scene={item} />
-              {scene === item && (
-                <span className="check">
-                  <Check />
-                </span>
-              )}
-            </article>
-          ),
-        )}
+        {visible.map((item) => (
+          <article key={item.id} className={scene === item ? "selected" : ""}>
+            <button className="card" onClick={() => m.select(item)}>
+              <div className="stripes">
+                {(isDuo(item.id)
+                  ? [item.colors[1], item.colors[0]]
+                  : item.colors
+                ).map((background, j) => (
+                  <span
+                    key={j}
+                    style={{
+                      background,
+                      flex: isDuo(item.id) && j === 1 ? 2 : 1,
+                    }}
+                  />
+                ))}
+              </div>
+              <div className="caption">{item.name}</div>
+            </button>
+            <HeartButton scene={item} />
+            {scene === item && (
+              <span className="check">
+                <Check />
+              </span>
+            )}
+          </article>
+        ))}
       </div>
       {fav && !s.scenes.some((x) => x.fav) && (
         <p>Нажмите на сердце, чтобы добавить атмосферу.</p>

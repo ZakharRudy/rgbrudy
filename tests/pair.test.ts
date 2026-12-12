@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { defaults, restore } from "../src/scenes";
 import { retime, transition, hsv, rgb } from "../src/engine";
-import { wallColor, wallFrame, LampQueue } from "../src/pair";
+import { breathe, wallColor, wallFrame, LampQueue } from "../src/pair";
 import { command, combined, lamps, request } from "../desktop/yandex.cjs";
 const palette = ["#ff0000", "#00ff00", "#0000ff"];
 const settings = {
@@ -60,10 +60,10 @@ test("paired phase, static swatch and brightness", () => {
   assert.deepEqual(wallFrame(settings, target, true), {
     on: true,
     color: palette[0],
-    brightness: 40,
+    brightness: 50,
   });
   assert.equal(wallFrame(settings, target, false).on, false);
-  assert.equal(wallFrame({ ...settings, level: 0 }, target, true).on, false);
+  assert.equal(wallFrame({ ...settings, level: 0 }, target, true).on, true);
 });
 const devices = [
   { type: "devices.types.socket", id: "other" },
@@ -204,4 +204,28 @@ test("slow cloud writes coalesce and deduplicate", async () => {
   await new Promise((r) => setTimeout(r, 15));
   assert.deepEqual(seen, [1, 20]);
   await q.finish();
+});
+test("duos keep both hues in range and restart smoothly", () => {
+  const colors = ["#923aff", "#c2ff35"];
+  const duo = { ...settings, mode: 4, pulse: 10 };
+  for (let t = 0; t <= 24; t += 0.25) {
+    const strip = breathe(colors[0], t);
+    const left = wallColor(duo, colors, t, strip);
+    for (const [i, target] of [strip, left].entries()) {
+      assert.ok(Math.abs(target.h - hsv(colors[i]).h) <= 3.501);
+      assert.ok(target.v >= 0.9 && target.v <= 1);
+    }
+  }
+  assert.equal(rgb(breathe(colors[0], 6, 0)), colors[0]);
+  assert.equal(rgb(breathe(colors[0], 24)), colors[0]);
+  assert.equal(restore(duo).pair?.balance, 40);
+  assert.equal(restore({ ...duo, absoluteLamp: true }).pair?.balance, 50);
+  assert.equal(
+    wallFrame(
+      { ...duo, pair: { ...duo.pair, balance: 0 } },
+      hsv(colors[1]),
+      true,
+    ).on,
+    false,
+  );
 });

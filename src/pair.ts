@@ -2,12 +2,29 @@ import { hsv, rgb, transition, type HSV } from "./engine";
 import type { Settings } from "./scenes";
 import type { LampRequest, LampResult } from "./Lamp";
 export type Pairing = { id: string; mode: "same" | "next"; balance: number };
+// Source-local oscillation. Neither endpoint ever travels to the other hue.
+export function breathe(
+  hex: string,
+  seconds: number,
+  depth = 10,
+  left = false,
+): HSV {
+  const base = hsv(hex);
+  const phase = (seconds * Math.PI) / 12 + (left ? Math.PI : 0);
+  return {
+    ...base,
+    h: (base.h + 360 + depth * 0.35 * Math.sin(phase)) % 360,
+    v: base.v * (1 - (depth * (1 - Math.cos(phase))) / 200),
+  };
+}
 export function wallColor(
   s: Settings,
   colors: string[],
   seconds: number,
   target: HSV,
 ) {
+  if (s.mode === 4 && s.pair?.mode !== "same")
+    return breathe(colors[1], seconds, s.pulse, true);
   if (s.pair?.mode !== "next") return target;
   if (s.mode === 2)
     return transition(
@@ -33,7 +50,7 @@ export function wallColor(
 }
 export function wallFrame(s: Settings, target: HSV, power: boolean) {
   const brightness = Math.round(
-    Math.min(s.limit, (s.level * target.v * (s.pair?.balance ?? 100)) / 100),
+    Math.min(s.limit, (s.pair?.balance ?? s.level) * target.v),
   );
   return {
     on: power && brightness > 0,
