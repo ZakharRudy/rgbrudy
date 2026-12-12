@@ -1,0 +1,46 @@
+name: Windows installer
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: npm ci
+      - run: npm test
+      - run: npm run exe -- --publish never
+      - run: |
+          cd release
+          sha256sum *.exe > SHA256SUMS.txt
+        shell: bash
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: |
+            release/*.exe
+            release/SHA256SUMS.txt
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows
+      - run: |
+          sha256sum -c SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" *.exe SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --verify-tag --prerelease --title "RudyAmbient $GITHUB_REF_NAME · Windows x64" --notes "Предварительная сборка без цифровой подписи. Запуск на Windows и физическом контроллере требует проверки."
+        env:
+          GH_TOKEN: ${{ github.token }}
